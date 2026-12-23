@@ -230,7 +230,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 @property (nonatomic, strong) KHStatusRow *rowHook;
 @property (nonatomic, strong) KHStatusRow *rowInterfaces;
 @property (nonatomic, strong) UIButton *rerunButton;
-@property (nonatomic, strong) UIButton *copyLogButton;
+@property (nonatomic, strong) UIButton *logCopyButton;
 @property (nonatomic, strong) UIButton *detailsButton;
 @property (nonatomic, strong) UITextView *logView;
 @property (nonatomic, strong) UIStackView *contentStack;
@@ -467,13 +467,13 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     // Actions
     self.rerunButton = [self chromeButtonWithTitle:@"重新探测" color:KHAccentGreen()];
     [self.rerunButton addTarget:self action:@selector(handleRerun) forControlEvents:UIControlEventTouchUpInside];
-    self.copyLogButton = [self chromeButtonWithTitle:@"复制日志" color:[UIColor colorWithWhite:1.0 alpha:0.12]];
-    [self.copyLogButton addTarget:self action:@selector(handleCopy) forControlEvents:UIControlEventTouchUpInside];
+    self.logCopyButton = [self chromeButtonWithTitle:@"复制日志" color:[UIColor colorWithWhite:1.0 alpha:0.12]];
+    [self.logCopyButton addTarget:self action:@selector(handleCopy) forControlEvents:UIControlEventTouchUpInside];
     self.detailsButton = [self chromeButtonWithTitle:@"查看详情" color:[UIColor colorWithWhite:1.0 alpha:0.12]];
     [self.detailsButton addTarget:self action:@selector(handleDetails) forControlEvents:UIControlEventTouchUpInside];
 
     UIStackView *actions = [[UIStackView alloc] initWithArrangedSubviews:@[
-        self.rerunButton, self.copyLogButton, self.detailsButton
+        self.rerunButton, self.logCopyButton, self.detailsButton
     ]];
     actions.axis = UILayoutConstraintAxisHorizontal;
     actions.alignment = UIStackViewAlignmentFill;
@@ -780,11 +780,11 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     KeyholeProbeSnapshot *snapshot = [Keyhole shared].snapshot;
     NSString *text = snapshot.log.length > 0 ? snapshot.log : @"[Keyhole] 尚未生成探测日志";
     UIPasteboard.generalPasteboard.string = text;
-    [self.copyLogButton setTitle:@"已复制" forState:UIControlStateNormal];
+    [self.logCopyButton setTitle:@"已复制" forState:UIControlStateNormal];
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        [weakSelf.copyLogButton setTitle:@"复制日志" forState:UIControlStateNormal];
+        [weakSelf.logCopyButton setTitle:@"复制日志" forState:UIControlStateNormal];
     });
 }
 
