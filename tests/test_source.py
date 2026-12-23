@@ -41,6 +41,7 @@ check("hook tries both ldprobe target shapes", "Shape A" in HOOK and "Shape B" i
 check("hook restores original flags", "originalStatusFlags" in HOOK and "fcntl(fd, F_SETFL, originalStatusFlags)" in HOOK)
 check("hook only intercepts non-P2P candidates", '"pdp"' in HOOK and '"utun"' in HOOK and "IFF_POINTOPOINT" in HOOK)
 check("hook falls back to real connect", "KHCallRealConnect(fd, address, length)" in HOOK)
+check("hook is gated off by default", "g_hook_enabled = 0" in HOOK and "KHIsConnectHookEnabled" in HOOK)
 check("hook uses fishhook rebind_symbols", "rebind_symbols(rebindings, 1)" in HOOK and '"connect"' in HOOK)
 check("hook has recursion-safe real connect", "dlsym(RTLD_DEFAULT, \"connect\")" in HOOK)
 
@@ -61,7 +62,8 @@ check("probe stores last log in Caches", "NSCachesDirectory" in PROBE and "last-
 check("probe does not use hook for negative control", "sandbox port 62078 negative control" in PROBE)
 
 # --- Manager ---
-check("manager installs hook", "KHInstallConnectHook()" in MANAGER)
+check("manager installs hook on demand", "KHInstallConnectHook()" in MANAGER and "setEnabled:" in MANAGER)
+check("manager master switch defaults to persisted bool (default NO)", "boolForKey:KeyholeEnabledDefaultsKey" in MANAGER and "KeyholeEnabledDefaultsKey = @\"com.sociart.keyhole.enabled\"" in MANAGER)
 check("manager skips app extensions", '"appex"' in MANAGER)
 check("manager runs probe off main queue", "dispatch_async(self.probeQueue" in MANAGER)
 check("manager posts finish on main", "KeyholeProbeDidFinishNotification" in MANAGER)
@@ -70,6 +72,8 @@ check("public header exposes pass/fail snapshot", "directReachable" in HEADER an
 
 # --- UI ---
 check("UI shows pass/fail words", "探测通过" in UI and "探测未通过" in UI)
+check("UI has default-off master switch", "总开关" in UI and "UISwitch" in UI and "setOn:NO" in UI)
+check("UI shows disabled state", "已关闭" in UI and "总开关默认关闭" in UI)
 check("UI shows probing state", "正在探测" in UI)
 check("UI has detail log toggle", "查看详情" in UI and "收起详情" in UI)
 check("overlay root is touch pass-through", "return hit == self ? nil : hit;" in UI)

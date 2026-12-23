@@ -27,11 +27,12 @@ Turn ldprobe's VPN-free `lockdownd` path from a standalone diagnostic app into a
 dylib constructor
   └─ [Keyhole shared] start
        ├─ skip non-main app bundles ending in .appex
-       ├─ KHInstallConnectHook()  (fishhook rebind "connect")
+       ├─ read persisted master switch (default NO)
+       ├─ install and enable the connect hook only if the switch is YES
        ├─ observe didFinishLaunching / didBecomeActive
        └─ main async
-            ├─ KeyholeUI install()
-            ├─ first probe after 0.8s
+            ├─ KeyholeUI install() (pill entry is shown even while off)
+            ├─ first probe after 0.8s only if the switch is YES
             └─ attach overlay when UIScene / UIWindow appears
 ```
 
@@ -39,7 +40,7 @@ Startup never waits on the network and never blocks the main thread. Probes run 
 
 ## Hook path
 
-`KHConnectHook` handles a connect only when all of these hold:
+`KHConnectHook` first checks the runtime gate `g_hook_enabled`; while off, every connect passes straight through. When enabled, it handles a connect only when all of these hold:
 
 - `sa_family == AF_INET`
 - `sin_port == htons(62078)`
@@ -97,7 +98,8 @@ The log is written to `Library/Caches/Keyhole/last-probe.txt` and shown under "V
 
 - `KHOverlayWindow`: a separate `UIWindow` attached to the active `UIWindowScene`, with `windowLevel = UIWindowLevelAlert + 5` and `canBecomeKeyWindow = NO`, so it does not steal keyboard or focus from the host app.
 - `KHOverlayRootView`: `hitTest` returns `nil` when the root view itself is hit, so transparent areas do not intercept host touches. Only the pill and the panel receive events.
-- The pill starts at the top-right inside the safe area, can be dragged, and stores its normalized position in `NSUserDefaults` under `com.sociart.keyhole.pill.*`.
+- The pill starts at the top-right inside the safe area, can be dragged, and stores its normalized position in `NSUserDefaults` under `com.sociart.keyhole.pill.*`. While the master switch is off, the pill shows a gray "off" state and remains visible as the entry point.
+- The "Master switch" at the top of the panel defaults to off and persists in `com.sociart.keyhole.enabled`. Turning it on installs and enables the hook and starts a probe; turning it off returns the hook to pass-through immediately.
 - The panel uses `UIBlurEffectStyleSystemChromeMaterialDark`, sizes itself to its content up to 360 pt wide.
 - Status colors: green = passed, red = failed, orange = probing, gray = unknown or unavailable.
 - Opening a panel with a snapshot older than 10 seconds triggers a re-probe; returning to the foreground with a snapshot older than 5 seconds also triggers one.

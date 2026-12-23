@@ -8,6 +8,7 @@ English | [中文](RELEASE_NOTES.md)
 
 - Packages ldprobe's VPN-free `lockdownd` transport as an injectable plugin, `libkeyhole.dylib`.
 - Hooks `connect()` inside the target app and takes over local port 62078 connections without changing the target app's source code.
+- Adds a master switch at the top of the panel, off by default; turning it on enables the hook and probing.
 - Adds an in-app floating pill and status panel that show "probe passed" or "probe failed" directly, plus the interface list, hook takeover count, re-probe, detail log and copy-log actions.
 - The probe always uses the unhooked original connection, so its negative control cannot be faked by the hook.
 

@@ -41,6 +41,7 @@ typedef int (*KHConnectFn)(int, const struct sockaddr *, socklen_t);
 
 static KHConnectFn g_real_connect = NULL;
 static volatile int g_hook_installed = 0;
+static volatile int g_hook_enabled = 0;
 
 static uint64_t g_attempts = 0;
 static uint64_t g_successes = 0;
@@ -382,6 +383,9 @@ static bool KHSocketHasExistingBinding(int fd) {
 }
 
 static int KHConnectHook(int fd, const struct sockaddr *address, socklen_t length) {
+    if (!__atomic_load_n(&g_hook_enabled, __ATOMIC_ACQUIRE)) {
+        return KHCallRealConnect(fd, address, length);
+    }
     if (address == NULL || length < (socklen_t)sizeof(struct sockaddr_in) ||
         address->sa_family != AF_INET) {
         return KHCallRealConnect(fd, address, length);
@@ -487,6 +491,14 @@ bool KHInstallConnectHook(void) {
 
 bool KHIsConnectHookInstalled(void) {
     return __atomic_load_n(&g_hook_installed, __ATOMIC_ACQUIRE) != 0;
+}
+
+void KHSetConnectHookEnabled(bool enabled) {
+    __atomic_store_n(&g_hook_enabled, enabled ? 1 : 0, __ATOMIC_RELEASE);
+}
+
+bool KHIsConnectHookEnabled(void) {
+    return __atomic_load_n(&g_hook_enabled, __ATOMIC_ACQUIRE) != 0;
 }
 
 uint64_t KHHookAttemptCount(void) {

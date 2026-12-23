@@ -15,6 +15,11 @@ bool KHInstallConnectHook(void);
 /// True after KHInstallConnectHook succeeded.
 bool KHIsConnectHookInstalled(void);
 
+/// Runtime master gate. The hook ships disabled; even after installation it
+/// passes every call straight through until this is enabled.
+void KHSetConnectHookEnabled(bool enabled);
+bool KHIsConnectHookEnabled(void);
+
 /// Always calls the original libc connect(), never the hook. Used by the probe
 /// so negative controls cannot be affected by an installed hook.
 int KHRealConnect(int fd, const struct sockaddr *address, socklen_t length);

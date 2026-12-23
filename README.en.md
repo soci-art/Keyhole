@@ -4,6 +4,7 @@ English | [中文](README.md)
 
 Keyhole is an injectable iOS `.dylib` plugin that turns [zhosix/ldprobe](https://github.com/zhosix/ldprobe) into a drop-in runtime capability:
 
+- Master switch defaults to off: until it is enabled in the panel, no `connect()` hook is installed or active. Turning it on starts taking over local port 62078 connections.
 - Hooks `connect()` inside the target app and rewrites connections to local port `62078` using ldprobe's mapped-IPv6 + `IPV6_BOUND_IF=lo0` + non-P2P source path.
 - Adds an in-app floating status UI: a Keyhole pill in the top-right corner opens a panel that shows **probe passed / probe failed**, available interfaces, hook state and the full probe log.
 - The probe itself always uses the unhooked `connect()` for its negative control, so an installed hook cannot fake the result.
@@ -62,14 +63,17 @@ The GitHub Actions workflow runs only on manual dispatch (`workflow_dispatch`) a
 3. Make sure the target app's `Info.plist` contains `NSLocalNetworkUsageDescription`. If it does not, add one (`scripts/inject.sh` handles unsigned IPAs on macOS).
 4. Re-sign the whole IPA with the same certificate and install it.
 5. Launch the target app and allow Local Network access. A Keyhole pill appears in the top-right corner:
+   - Gray "off": the default state; the plugin is not active yet.
+   - Tap the pill and turn on the "Master switch" at the top of the panel. Only then is the connect hook enabled and a probe started.
    - Green "probe passed": the current network can reach lockdownd directly.
    - Red "probe failed": open the panel to see why (cellular-only, no hotspot, OS version, permission).
-   - Tap the pill to open the panel and use "Re-probe" at any time. Drag the pill to move it.
+   - Use "Re-probe" at any time and drag the pill to move it. Turning the master switch off immediately returns the hook to pass-through.
 
 Panel fields:
 
 | Field | Meaning |
 |---|---|
+| Master switch | Off by default; controls the whole plugin (hook and probe) |
 | Direct channel | Probe result (passed / failed) |
 | Wi-Fi (en0) | Passed / failed / unavailable |
 | Personal Hotspot (bridge) | Passed / failed / unavailable |

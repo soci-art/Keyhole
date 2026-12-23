@@ -7,6 +7,8 @@
 #import <math.h>
 
 NSString * const KeyholeVersionString = @"0.1.0";
+static NSString * const KeyholeEnabledDefaultsKey = @"com.sociart.keyhole.enabled";
+NSNotificationName const KeyholeEnabledDidChangeNotification = @"com.sociart.keyhole.enabled.didChange";
 NSNotificationName const KeyholeProbeDidStartNotification = @"com.sociart.keyhole.probe.didStart";
 NSNotificationName const KeyholeProbeDidFinishNotification = @"com.sociart.keyhole.probe.didFinish";
 
@@ -34,6 +36,7 @@ NSNotificationName const KeyholeProbeDidFinishNotification = @"com.sociart.keyho
 typedef void (^KHProbeCompletion)(KeyholeProbeSnapshot *snapshot);
 
 @interface Keyhole ()
+@property (atomic, assign, readwrite) BOOL enabled;
 @property (atomic, assign, readwrite) BOOL hookInstalled;
 @property (atomic, assign, readwrite) BOOL probing;
 @property (atomic, strong, readwrite, nullable) KeyholeProbeSnapshot *snapshot;
@@ -58,6 +61,7 @@ typedef void (^KHProbeCompletion)(KeyholeProbeSnapshot *snapshot);
     if (self) {
         _probeQueue = dispatch_queue_create("com.sociart.keyhole.probe", DISPATCH_QUEUE_SERIAL);
         _waiters = [NSMutableArray array];
+        _enabled = [[NSUserDefaults standardUserDefaults] boolForKey:KeyholeEnabledDefaultsKey];
         _hookInstalled = NO;
         _probing = NO;
     }
@@ -83,9 +87,22 @@ typedef void (^KHProbeCompletion)(KeyholeProbeSnapshot *snapshot);
         return;
     }
 
-    self.hookInstalled = KHInstallConnectHook();
-    NSLog(@"[Keyhole] %@ loaded, connect hook installed=%d", KeyholeVersionString,
-          self.hookInstalled ? 1 : 0);
+    // Master switch is OFF by default. The hook is not even installed until
+    // the user turns it on; once installed, KHSetConnectHookEnabled gates it.
+    if (self.enabled) {
+        BOOL installed = KHInstallConnectHook();
+        self.hookInstalled = installed;
+        KHSetConnectHookEnabled(installed);
+        if (!installed) {
+            self.enabled = NO;
+            [[NSUserDefaults standardUserDefaults] setBool:NO forKey:KeyholeEnabledDefaultsKey];
+        }
+    } else {
+        self.hookInstalled = NO;
+        KHSetConnectHookEnabled(false);
+    }
+    NSLog(@"[Keyhole] %@ loaded, enabled=%d, connect hook installed=%d",
+          KeyholeVersionString, self.enabled ? 1 : 0, self.hookInstalled ? 1 : 0);
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(handleDidFinishLaunching:)
@@ -102,7 +119,9 @@ typedef void (^KHProbeCompletion)(KeyholeProbeSnapshot *snapshot);
         __weak typeof(self) weakSelf = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
-            [weakSelf runProbeWithCompletion:nil];
+            if (weakSelf.enabled) {
+                [weakSelf runProbeWithCompletion:nil];
+            }
         });
     });
 }
@@ -113,7 +132,46 @@ typedef void (^KHProbeCompletion)(KeyholeProbeSnapshot *snapshot);
     });
 }
 
+- (BOOL)setEnabled:(BOOL)enabled {
+    if (enabled) {
+        if (!self.hookInstalled) {
+            self.hookInstalled = KHInstallConnectHook();
+        }
+        if (!self.hookInstalled) {
+            KHSetConnectHookEnabled(false);
+            if (self.enabled) {
+                self.enabled = NO;
+                [[NSUserDefaults standardUserDefaults] setBool:NO forKey:KeyholeEnabledDefaultsKey];
+                [self postEnabledChanged];
+            }
+            return NO;
+        }
+        KHSetConnectHookEnabled(true);
+        self.enabled = YES;
+        [[NSUserDefaults standardUserDefaults] setBool:YES forKey:KeyholeEnabledDefaultsKey];
+        [self postEnabledChanged];
+        [self runProbeWithCompletion:nil];
+        return YES;
+    }
+
+    KHSetConnectHookEnabled(false);
+    self.enabled = NO;
+    [[NSUserDefaults standardUserDefaults] setBool:NO forKey:KeyholeEnabledDefaultsKey];
+    [self postEnabledChanged];
+    return YES;
+}
+
+- (void)postEnabledChanged {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:KeyholeEnabledDidChangeNotification
+                                                            object:nil];
+    });
+}
+
 - (void)handleDidBecomeActive:(NSNotification *)notification {
+    if (!self.enabled) {
+        return;
+    }
     KeyholeProbeSnapshot *snapshot = self.snapshot;
     NSTimeInterval age = snapshot == nil
         ? INFINITY
@@ -124,6 +182,9 @@ typedef void (^KHProbeCompletion)(KeyholeProbeSnapshot *snapshot);
 }
 
 - (void)runProbeWithCompletion:(KHProbeCompletion _Nullable)completion {
+    if (!self.enabled) {
+        return;
+    }
     BOOL shouldStart = NO;
     @synchronized (self) {
         if (completion != nil) {

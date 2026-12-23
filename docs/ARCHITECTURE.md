@@ -27,11 +27,12 @@
 dylib constructor
   └─ [Keyhole shared] start
        ├─ 非 appex 才继续
-       ├─ KHInstallConnectHook()  (fishhook rebind "connect")
+       ├─ 读取持久化总开关（默认 NO）
+       ├─ 仅当总开关为 YES 才安装并启用 connect hook
        ├─ 注册 didFinishLaunching / didBecomeActive
        └─ main async
-            ├─ KeyholeUI install()
-            ├─ 0.8s 后首次探测
+            ├─ KeyholeUI install()（总开关关闭时也显示胶囊入口）
+            ├─ 仅当总开关为 YES 才在 0.8s 后首次探测
             └─ UIScene 激活 / UIWindow 出现时 attach 悬浮窗
 ```
 
@@ -39,7 +40,7 @@ dylib constructor
 
 ## Hook 路径
 
-`KHConnectHook` 只处理同时满足以下条件的 connect：
+`KHConnectHook` 首先检查运行期总开关 `g_hook_enabled`；关闭时所有 connect 直接透传。开启后只处理同时满足以下条件的 connect：
 
 - `sa_family == AF_INET`
 - `sin_port == htons(62078)`
@@ -97,7 +98,8 @@ dylib constructor
 
 - `KHOverlayWindow`：挂在当前 `UIWindowScene` 上的独立 `UIWindow`，`windowLevel = UIWindowLevelAlert + 5`，`canBecomeKeyWindow = NO`，不抢宿主 App 的键盘与焦点。
 - `KHOverlayRootView`：`hitTest` 对自身返回 `nil`，透明区域不拦截宿主触摸；只有胶囊和面板接收事件。
-- 胶囊默认在右上角安全区内，可拖动，位置归一化保存到 `NSUserDefaults`（`com.sociart.keyhole.pill.*`）。
+- 胶囊默认在右上角安全区内，可拖动，位置归一化保存到 `NSUserDefaults`（`com.sociart.keyhole.pill.*`）。总开关关闭时胶囊显示灰色“已关闭”，仍作为入口可见。
+- 面板顶部 “总开关” 默认关闭，持久化在 `com.sociart.keyhole.enabled`。打开时才安装并启用 hook、开始探测；关闭时 hook 立即透传。
 - 面板用 `UIBlurEffectStyleSystemChromeMaterialDark`，宽高自适应内容，最大 360pt。
 - 状态颜色：绿=通过，红=未通过，橙=探测中，灰=尚未探测 / 不可用。
 - 面板打开超过 10 秒的旧快照会自动重测；App 回到前台超过 5 秒也会重测。

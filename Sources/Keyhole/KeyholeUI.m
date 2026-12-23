@@ -114,6 +114,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self = [super initWithFrame:frame];
     if (self) {
         self.translatesAutoresizingMaskIntoConstraints = YES;
+        self.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.88];
 
         _blurView = [[UIVisualEffectView alloc]
             initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThickMaterialDark]];
@@ -234,6 +235,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 @property (nonatomic, strong) UIButton *detailsButton;
 @property (nonatomic, strong) UITextView *logView;
 @property (nonatomic, strong) UIStackView *contentStack;
+@property (nonatomic, strong) UISwitch *masterSwitch;
 @property (nonatomic, strong) NSLayoutConstraint *logHeightConstraint;
 @property (nonatomic, assign, readwrite) BOOL panelVisible;
 @property (nonatomic, assign) BOOL detailsExpanded;
@@ -265,7 +267,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 }
 
 - (void)loadView {
-    KHOverlayRootView *root = [[KHOverlayRootView alloc] initWithFrame:CGRectZero];
+    KHOverlayRootView *root = [[KHOverlayRootView alloc] initWithFrame:CGRectMake(0, 0, 320, 480)];
     root.backgroundColor = UIColor.clearColor;
     root.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.view = root;
@@ -298,6 +300,10 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     }
     self.registered = YES;
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+    [center addObserver:self
+               selector:@selector(handleEnabledChanged:)
+                   name:KeyholeEnabledDidChangeNotification
+                 object:nil];
     [center addObserver:self
                selector:@selector(handleProbeDidStart:)
                    name:KeyholeProbeDidStartNotification
@@ -407,6 +413,44 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     header.alignment = UIStackViewAlignmentCenter;
     header.spacing = 8;
     [stack addArrangedSubview:header];
+
+    // Master switch (defaults to OFF)
+    UILabel *masterTitle = [[UILabel alloc] init];
+    masterTitle.text = @"总开关";
+    masterTitle.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    masterTitle.textColor = UIColor.whiteColor;
+
+    UILabel *masterHint = [[UILabel alloc] init];
+    masterHint.text = @"默认关闭；打开后启用 connect hook 与探测";
+    masterHint.font = [UIFont systemFontOfSize:11 weight:UIFontWeightRegular];
+    masterHint.textColor = KHTextDim();
+    masterHint.numberOfLines = 1;
+
+    UIStackView *masterLabels = [[UIStackView alloc] initWithArrangedSubviews:@[masterTitle, masterHint]];
+    masterLabels.axis = UILayoutConstraintAxisVertical;
+    masterLabels.alignment = UIStackViewAlignmentLeading;
+    masterLabels.spacing = 1;
+
+    self.masterSwitch = [[UISwitch alloc] init];
+    self.masterSwitch.translatesAutoresizingMaskIntoConstraints = NO;
+    self.masterSwitch.onTintColor = KHAccentGreen();
+    self.masterSwitch.on = NO;
+    [self.masterSwitch addTarget:self
+                          action:@selector(handleMasterSwitch)
+                forControlEvents:UIControlEventValueChanged];
+    self.masterSwitch.accessibilityLabel = @"Keyhole 总开关";
+
+    UIView *masterSpacer = [[UIView alloc] init];
+    [masterSpacer setContentHuggingPriority:UILayoutPriorityDefaultLow
+                                    forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIStackView *masterRow = [[UIStackView alloc] initWithArrangedSubviews:@[
+        masterLabels, masterSpacer, self.masterSwitch
+    ]];
+    masterRow.axis = UILayoutConstraintAxisHorizontal;
+    masterRow.alignment = UIStackViewAlignmentCenter;
+    masterRow.spacing = 10;
+    [stack addArrangedSubview:masterRow];
 
     // Headline status
     self.statusIcon = [[UIImageView alloc] init];
@@ -637,7 +681,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         NSTimeInterval age = snapshot == nil
             ? INFINITY
             : [NSDate date].timeIntervalSince1970 - snapshot.timestamp;
-        if (age > 10.0) {
+        if ([Keyhole shared].enabled && age > 10.0) {
             [[Keyhole shared] runProbeWithCompletion:nil];
         }
         [self.view setNeedsLayout];
@@ -651,6 +695,10 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
 - (void)refreshFromManager {
     Keyhole *keyhole = [Keyhole shared];
+    if (!keyhole.enabled) {
+        [self applyDisabled];
+        return;
+    }
     KeyholeProbeSnapshot *snapshot = keyhole.snapshot;
     if (keyhole.probing) {
         [self applyProbeStart];
@@ -663,7 +711,26 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     }
 }
 
+- (void)applyDisabled {
+    [self.masterSwitch setOn:NO animated:NO];
+    self.statusIcon.image = [UIImage systemImageNamed:@"pause.circle.fill"];
+    self.statusIcon.tintColor = [UIColor colorWithWhite:0.72 alpha:1.0];
+    self.statusTitleLabel.text = @"已关闭";
+    self.statusDetailLabel.text = @"总开关默认关闭。打开后才会安装 connect hook 并开始探测。";
+    [self.pill setSubtitle:@"已关闭" color:[UIColor colorWithWhite:0.72 alpha:1.0]];
+    [self.rowDirect setValue:@"—" color:KHTextDim()];
+    [self.rowWiFi setValue:@"—" color:KHTextDim()];
+    [self.rowHotspot setValue:@"—" color:KHTextDim()];
+    [self.rowInterfaces setValue:@"—" color:KHTextDim()];
+    [self.rowHook setValue:@"未启用" color:KHTextDim()];
+    self.rerunButton.enabled = NO;
+    self.rerunButton.alpha = 0.45;
+    self.logView.text = @"";
+    [self.view setNeedsLayout];
+}
+
 - (void)applyInvalid {
+    [self.masterSwitch setOn:YES animated:NO];
     self.statusIcon.image = [UIImage systemImageNamed:@"questionmark.circle.fill"];
     self.statusIcon.tintColor = [UIColor colorWithWhite:0.72 alpha:1.0];
     self.statusTitleLabel.text = @"尚未探测";
@@ -681,6 +748,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 }
 
 - (void)applyProbeStart {
+    [self.masterSwitch setOn:YES animated:NO];
     self.statusIcon.image = [UIImage systemImageNamed:@"ellipsis.circle.fill"];
     self.statusIcon.tintColor = KHAccentOrange();
     self.statusTitleLabel.text = @"正在探测…";
@@ -697,6 +765,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 }
 
 - (void)applySnapshot:(KeyholeProbeSnapshot *)snapshot {
+    [self.masterSwitch setOn:YES animated:NO];
     BOOL passed = snapshot.directReachable;
     UIColor *statusColor = passed ? KHAccentGreen() : KHAccentRed();
 
@@ -745,8 +814,12 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
 - (void)updateHookRow {
     Keyhole *keyhole = [Keyhole shared];
+    if (!keyhole.enabled) {
+        [self.rowHook setValue:@"未启用" color:KHTextDim()];
+        return;
+    }
     if (!keyhole.hookInstalled) {
-        [self.rowHook setValue:@"未启用" color:KHAccentRed()];
+        [self.rowHook setValue:@"安装失败" color:KHAccentRed()];
         return;
     }
     NSUInteger attempts = keyhole.rerouteAttemptCount;
@@ -758,11 +831,32 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
 #pragma mark Actions
 
+- (void)handleEnabledChanged:(NSNotification *)notification {
+    [self refreshFromManager];
+}
+
+- (void)handleMasterSwitch {
+    BOOL wanted = self.masterSwitch.isOn;
+    BOOL actual = [[Keyhole shared] setEnabled:wanted];
+    if (actual != wanted) {
+        [self.masterSwitch setOn:actual animated:YES];
+    }
+    [self refreshFromManager];
+}
+
 - (void)handleProbeDidStart:(NSNotification *)notification {
+    if (![Keyhole shared].enabled) {
+        [self applyDisabled];
+        return;
+    }
     [self applyProbeStart];
 }
 
 - (void)handleProbeDidFinish:(NSNotification *)notification {
+    if (![Keyhole shared].enabled) {
+        [self applyDisabled];
+        return;
+    }
     KeyholeProbeSnapshot *snapshot = [notification.object isKindOfClass:KeyholeProbeSnapshot.class]
         ? notification.object : [Keyhole shared].snapshot;
     if (snapshot.valid) {
@@ -773,6 +867,9 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 }
 
 - (void)handleRerun {
+    if (![Keyhole shared].enabled) {
+        return;
+    }
     [[Keyhole shared] runProbeWithCompletion:nil];
 }
 
@@ -889,6 +986,10 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
                    selector:@selector(handleWindowDidBecomeKey:)
                        name:UIWindowDidBecomeKeyNotification
                      object:nil];
+        [center addObserver:self
+                   selector:@selector(handleWindowDidBecomeKey:)
+                       name:UIWindowDidBecomeVisibleNotification
+                     object:nil];
     }
     [self attachIfPossible];
     if (self.window == nil) {
@@ -921,7 +1022,16 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
                 }
             }
         }
-        return keyWindowScene ?: activeScene;
+        if (keyWindowScene != nil || activeScene != nil) {
+            return keyWindowScene ?: activeScene;
+        }
+    }
+    // Legacy UIApplicationDelegate-style apps (no scene manifest) can expose
+    // an empty connectedScenes set. Fall back to the app's key window scene.
+    for (UIWindow *window in UIApplication.sharedApplication.windows) {
+        if (window != self.window && window.windowScene != nil && window.isKeyWindow) {
+            return window.windowScene;
+        }
     }
     return nil;
 }
@@ -940,16 +1050,53 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         }
         return;
     }
+
+    UIWindow *hostWindow = nil;
     if (scene == nil) {
-        return;
+        // Last-resort legacy fallback: use the host app's key window (or any
+        // visible window) and create a frame-based overlay window.
+        for (UIWindow *candidate in UIApplication.sharedApplication.windows) {
+            if (candidate == self.window) {
+                continue;
+            }
+            if (hostWindow == nil || candidate.isKeyWindow) {
+                hostWindow = candidate;
+            }
+            if (candidate.isKeyWindow) {
+                break;
+            }
+        }
+        if (hostWindow == nil) {
+            return;
+        }
     }
 
     KeyholeOverlayViewController *overlay = [[KeyholeOverlayViewController alloc] init];
-    KHOverlayWindow *window = [[KHOverlayWindow alloc] initWithWindowScene:scene];
+    KHOverlayWindow *window = nil;
+    if (scene != nil) {
+        window = [[KHOverlayWindow alloc] initWithWindowScene:scene];
+    } else {
+        window = [[KHOverlayWindow alloc] initWithFrame:hostWindow.bounds];
+        if (@available(iOS 13.0, *)) {
+            if (hostWindow.windowScene != nil) {
+                window.windowScene = hostWindow.windowScene;
+            }
+        }
+    }
     window.windowLevel = UIWindowLevelAlert + 5.0;
     window.backgroundColor = UIColor.clearColor;
     window.rootViewController = overlay;
+
+    // Force the root view to exist and take the window's full bounds. Relying
+    // on lazy sizing left the overlay with a zero-sized root view in some
+    // host apps, so the pill never appeared.
+    UIView *rootView = overlay.view;
+    rootView.frame = window.bounds;
+    rootView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     window.hidden = NO;
+    [window layoutIfNeeded];
+    [overlay.view setNeedsLayout];
+    [overlay.view layoutIfNeeded];
 
     __weak typeof(self) weakSelf = self;
     overlay.onPanelVisibilityChanged = ^(BOOL visible) {

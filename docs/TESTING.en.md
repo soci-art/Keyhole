@@ -4,7 +4,7 @@ English | [中文](TESTING.md)
 
 ## Current status
 
-- Source contract tests: `python3 tests/test_source.py` passes (50/50).
+- Source contract tests: `python3 tests/test_source.py` passes (54/54).
 - Build: performed by the GitHub Actions `Build Keyhole` workflow on macOS with the iphoneos SDK. If CI fails, fix compilation first.
 - **Physical-device behavior has not been verified yet.** Keyhole was generated in an iOS environment without a compiler. The hook and probe follow upstream ldprobe closely, but must be confirmed on a device. Each item below has a result box to fill in.
 
@@ -35,6 +35,16 @@ bash scripts/inject.sh --ipa input.ipa --dylib build/Keyhole/libkeyhole.dylib \
 ```
 
 ## Test matrix
+
+### 0. Master switch (off by default)
+
+| Step | Expected | Actual |
+|---|---|---|
+| Install and launch the target app for the first time | The top-right pill is gray and says "off"; the panel switch is off; Console logs `enabled=0, connect hook installed=0` | ☐ |
+| Let the target app connect to local 62078 while off | The original connect is used; Keyhole does not rewrite it (hook not installed) | ☐ |
+| Turn on the "Master switch" in the panel | Pill changes to "probing"; hook is installed and enabled; one probe runs automatically | ☐ |
+| Turn off the switch | Pill returns to "off"; hook immediately passes through and stops taking over new connections | ☐ |
+| Kill and relaunch the app | The previous switch state persists; first launch defaults to off | ☐ |
 
 Device: ______  iOS: ______  Target app: ______  Network: ______
 

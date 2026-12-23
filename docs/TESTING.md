@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-- 源码静态检查：`python3 tests/test_source.py` 通过（50/50）。
+- 源码静态检查：`python3 tests/test_source.py` 通过（54/54）。
 - 编译：由 GitHub Actions `Build Keyhole` 在 macOS + iphoneos SDK 上完成；本文件随仓库更新，若 CI 失败先修编译。
 - **真机功能尚未验证**：Keyhole 运行在无编译器的 iOS 环境中，Hook 与探测逻辑按上游 ldprobe 逐行对照实现，但必须由真机测试确认。下面每项都留了结果空格，测完可回填。
 
@@ -35,6 +35,16 @@ bash scripts/inject.sh --ipa input.ipa --dylib build/Keyhole/libkeyhole.dylib \
 ```
 
 ## 测试矩阵
+
+### 0. 总开关（默认关闭）
+
+| 步骤 | 预期 | 实测 |
+|---|---|---|
+| 首次安装并打开目标 App | 右上角胶囊显示灰色“已关闭”；面板总开关为关；Console 中 `enabled=0, connect hook installed=0` | ☐ |
+| 关闭状态下让目标 App 连接本机 62078 | 走原始 connect，不被 Keyhole 改写（hook 未安装） | ☐ |
+| 打开面板里的“总开关” | 胶囊变为“探测中…”；hook 安装并启用；自动完成一次探测 | ☐ |
+| 关闭“总开关” | 胶囊回到“已关闭”；hook 立即透传，不再接管新连接 | ☐ |
+| 杀掉 App 重开 | 保留上次总开关状态；默认首次为关 | ☐ |
 
 设备：______　iOS：______　目标 App：______　网络：______
 

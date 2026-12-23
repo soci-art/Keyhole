@@ -5,6 +5,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Version of the Keyhole dylib.
 FOUNDATION_EXPORT NSString * const KeyholeVersionString;
 
+/// Posted on the main queue when the master switch changes. object is nil.
+FOUNDATION_EXPORT NSNotificationName const KeyholeEnabledDidChangeNotification;
+
 /// Posted on the main queue when a probe starts. object is nil.
 FOUNDATION_EXPORT NSNotificationName const KeyholeProbeDidStartNotification;
 
@@ -50,12 +53,19 @@ FOUNDATION_EXPORT NSNotificationName const KeyholeProbeDidFinishNotification;
 
 @property (class, nonatomic, readonly) Keyhole *shared;
 
+@property (atomic, assign, readonly) BOOL enabled;
 @property (atomic, assign, readonly) BOOL hookInstalled;
 @property (atomic, assign, readonly) BOOL probing;
 @property (atomic, strong, readonly, nullable) KeyholeProbeSnapshot *snapshot;
 
-/// Installs the hook and overlay UI. Idempotent; safe to call repeatedly.
+/// Installs the overlay UI and, if the persisted master switch is on, the hook.
+/// Idempotent; safe to call repeatedly. The master switch defaults to off.
 - (void)start;
+
+/// Master switch. Enabling installs/activates the connect hook and runs a probe;
+/// disabling stops all rerouting and probing. Returns the resulting state.
+/// The default is NO and is persisted in NSUserDefaults.
+- (BOOL)setEnabled:(BOOL)enabled;
 
 /// Runs the lockdownd probe on a background queue. Completion runs on the main queue.
 - (void)runProbeWithCompletion:(nullable void (^)(KeyholeProbeSnapshot *snapshot))completion;

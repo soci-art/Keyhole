@@ -4,6 +4,7 @@
 
 Keyhole 是一个可注入 iOS App 的 `.dylib` 插件，把 [zhosix/ldprobe](https://github.com/zhosix/ldprobe) 的无 VPN `lockdownd` 直连能力做成开箱即用的形式：
 
+- 总开关默认关闭：不打开开关就不安装、也不启用 `connect()` hook；面板里打开后才会接管本机 62078 连接。
 - 在目标 App 进程内 hook `connect()`：把发往本机 `62078` 的连接改写成 ldprobe 的 mapped-IPv6 + `IPV6_BOUND_IF=lo0` + 非 P2P 源地址路径。
 - App 内悬浮显示探测状态：右上角 Keyhole 胶囊；点开面板后直接显示 **探测通过 / 探测未通过**、可用接口、Hook 状态和完整探测日志。
 - 探测使用未 hook 的原始 `connect()` 做 negative control，结果不会被自己的 Hook 伪造。
@@ -12,7 +13,7 @@ Keyhole 是一个可注入 iOS App 的 `.dylib` 插件，把 [zhosix/ldprobe](ht
 
 ## 它解决什么
 
-上游 ldprobe 证明：在 iOS 26.4+ / 27 上，普通沙盒 App 可以不用 loopback VPN 就连到本机的 `lockdownd`（TCP 62078），前提是存在一个本机可用的非回环、非点对点 IPv4 接口：
+上游 ldprobe 证明：在 iOS 26.4+ / 27 上，普通沙盒 App 可以不用 loopback VPN 就连到本机的 `lockdownd`（TCP 62079），前提是存在一个本机可用的非回环、非点对点 IPv4 接口：
 
 - Wi-Fi（`en0`）
 - 或纯蜂窝下开启 **个人热点** 后出现的 `bridge100`（`172.20.10.1/28`）
@@ -62,14 +63,17 @@ GitHub Actions 工作流只在手动触发（`workflow_dispatch`）时编译并�
 3. 确认目标 App 的 `Info.plist` 有 `NSLocalNetworkUsageDescription`；没有就补一条（`scripts/inject.sh` 可以在 macOS 上处理未签名 IPA）。
 4. 用同一张证书重签整个 IPA 并安装。
 5. 打开目标 App，点允许本地网络权限。右上角出现 **Keyhole** 胶囊：
+   - 灰色 `已关闭`：默认状态，功能未开启。
+   - 点胶囊展开面板，先打开顶部的 “总开关”；打开后才会启用 connect hook 并自动探测。
    - 绿色 `探测通过`：当前网络可直连。
    - 红色 `探测未通过`：点开面板看原因（纯蜂窝 / 没有热点 / 系统版本 / 权限）。
-   - 点胶囊展开面板，点 “重新探测” 可随时重跑；拖动胶囊可改位置。
+   - 点 “重新探测” 可随时重跑；拖动胶囊可改位置。关闭总开关后 hook 立即恢复透传。
 
 面板字段：
 
 | 字段 | 含义 |
 |---|---|
+| 总开关 | 默认关闭；控制整个插件（hook + 探测） |
 | 直连通道 | 探测结果（通过 / 未通过） |
 | Wi-Fi (en0) | 通过 / 未通过 / 不可用 |
 | 个人热点 (bridge) | 通过 / 未通过 / 不可用 |

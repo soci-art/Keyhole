@@ -8,6 +8,7 @@
 
 - 把 ldprobe 的无 VPN `lockdownd` 直连能力做成可注入插件 `libkeyhole.dylib`。
 - 目标 App 进程内 hook `connect()`，自动接管本机 62078 连接，不改目标 App 源码。
+- 面板顶部提供总开关，默认关闭；打开后才安装并启用 hook 与探测。
 - App 内悬浮胶囊与状态面板，直接显示“探测通过”或“探测未通过”，并提供接口列表、Hook 接管次数、重新探测、详情日志与复制日志。
 - 探测始终走未 hook 的原始连接，negative control 不会被 Hook 伪造。
 
