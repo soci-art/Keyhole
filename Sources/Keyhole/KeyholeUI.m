@@ -65,7 +65,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
         _valueLabel = [[UILabel alloc] init];
         _valueLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        _valueLabel.text = @"â";
+        _valueLabel.text = @"—";
         _valueLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
         _valueLabel.textColor = UIColor.whiteColor;
         _valueLabel.textAlignment = NSTextAlignmentRight;
@@ -93,7 +93,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 }
 
 - (void)setValue:(NSString *)value color:(UIColor *)color {
-    self.valueLabel.text = value ?: @"â";
+    self.valueLabel.text = value ?: @"—";
     self.valueLabel.textColor = color ?: UIColor.whiteColor;
 }
 
@@ -138,7 +138,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         _titleLabel.numberOfLines = 1;
 
         _subtitleLabel = [[UILabel alloc] init];
-        _subtitleLabel.text = @"åå¤ä¸­â¦";
+        _subtitleLabel.text = @"准备中…";
         _subtitleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
         _subtitleLabel.textColor = KHTextDim();
         _subtitleLabel.numberOfLines = 1;
@@ -173,9 +173,9 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
         self.isAccessibilityElement = YES;
         self.accessibilityTraits = UIAccessibilityTraitButton;
-        self.accessibilityLabel = @"Keyhole æ¢æµç¶æ";
-        self.accessibilityValue = @"åå¤ä¸­";
-        self.accessibilityHint = @"æå¼ Keyhole æ¢æµé¢æ¿";
+        self.accessibilityLabel = @"Keyhole 探测状态";
+        self.accessibilityValue = @"准备中";
+        self.accessibilityHint = @"打开 Keyhole 探测面板";
     }
     return self;
 }
@@ -401,7 +401,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         [close.widthAnchor constraintEqualToConstant:44],
         [close.heightAnchor constraintEqualToConstant:44],
     ]];
-    close.accessibilityLabel = @"å³é­ Keyhole é¢æ¿";
+    close.accessibilityLabel = @"关闭 Keyhole 面板";
 
     UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[title, version, spacer, close]];
     header.axis = UILayoutConstraintAxisHorizontal;
@@ -421,7 +421,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     ]];
 
     self.statusTitleLabel = [[UILabel alloc] init];
-    self.statusTitleLabel.text = @"åå¤ä¸­â¦";
+    self.statusTitleLabel.text = @"准备中…";
     self.statusTitleLabel.font = [UIFont systemFontOfSize:23 weight:UIFontWeightBold];
     self.statusTitleLabel.textColor = UIColor.whiteColor;
     self.statusTitleLabel.numberOfLines = 1;
@@ -429,7 +429,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.statusTitleLabel.minimumScaleFactor = 0.78;
 
     self.statusDetailLabel = [[UILabel alloc] init];
-    self.statusDetailLabel.text = @"Keyhole æ­£å¨æ£æ¥ç½ç»ä¸ 62078 ééã";
+    self.statusDetailLabel.text = @"Keyhole 正在检查网络与 62078 通道。";
     self.statusDetailLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
     self.statusDetailLabel.textColor = KHTextDim();
     self.statusDetailLabel.numberOfLines = 2;
@@ -454,11 +454,11 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     [stack addArrangedSubview:divider];
 
     // Probe fields
-    self.rowDirect = [[KHStatusRow alloc] initWithTitle:@"ç´è¿éé"];
+    self.rowDirect = [[KHStatusRow alloc] initWithTitle:@"直连通道"];
     self.rowWiFi = [[KHStatusRow alloc] initWithTitle:@"Wi-Fi (en0)"];
-    self.rowHotspot = [[KHStatusRow alloc] initWithTitle:@"ä¸ªäººç­ç¹ (bridge)"];
+    self.rowHotspot = [[KHStatusRow alloc] initWithTitle:@"个人热点 (bridge)"];
     self.rowHook = [[KHStatusRow alloc] initWithTitle:@"connect hook"];
-    self.rowInterfaces = [[KHStatusRow alloc] initWithTitle:@"åéæ¥å£"];
+    self.rowInterfaces = [[KHStatusRow alloc] initWithTitle:@"候选接口"];
     [stack addArrangedSubview:self.rowDirect];
     [stack addArrangedSubview:self.rowWiFi];
     [stack addArrangedSubview:self.rowHotspot];
@@ -466,11 +466,11 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     [stack addArrangedSubview:self.rowInterfaces];
 
     // Actions
-    self.rerunButton = [self chromeButtonWithTitle:@"éæ°æ¢æµ" color:KHAccentGreen()];
+    self.rerunButton = [self chromeButtonWithTitle:@"重新探测" color:KHAccentGreen()];
     [self.rerunButton addTarget:self action:@selector(handleRerun) forControlEvents:UIControlEventTouchUpInside];
-    self.copyButton = [self chromeButtonWithTitle:@"å¤å¶æ¥å¿" color:[UIColor colorWithWhite:1.0 alpha:0.12]];
+    self.copyButton = [self chromeButtonWithTitle:@"复制日志" color:[UIColor colorWithWhite:1.0 alpha:0.12]];
     [self.copyButton addTarget:self action:@selector(handleCopy) forControlEvents:UIControlEventTouchUpInside];
-    self.detailsButton = [self chromeButtonWithTitle:@"æ¥çè¯¦æ" color:[UIColor colorWithWhite:1.0 alpha:0.12]];
+    self.detailsButton = [self chromeButtonWithTitle:@"查看详情" color:[UIColor colorWithWhite:1.0 alpha:0.12]];
     [self.detailsButton addTarget:self action:@selector(handleDetails) forControlEvents:UIControlEventTouchUpInside];
 
     UIStackView *actions = [[UIStackView alloc] initWithArrangedSubviews:@[
@@ -666,13 +666,13 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 - (void)applyInvalid {
     self.statusIcon.image = [UIImage systemImageNamed:@"questionmark.circle.fill"];
     self.statusIcon.tintColor = [UIColor colorWithWhite:0.72 alpha:1.0];
-    self.statusTitleLabel.text = @"å°æªæ¢æµ";
-    self.statusDetailLabel.text = @"ç¹å»âéæ°æ¢æµâæ£æ¥å½åç½ç»è½å¦ç´è¿ lockdownd 62078ã";
-    [self.pill setSubtitle:@"ç¹å»æå¼" color:[UIColor colorWithWhite:0.72 alpha:1.0]];
-    [self.rowDirect setValue:@"â" color:KHTextDim()];
-    [self.rowWiFi setValue:@"â" color:KHTextDim()];
-    [self.rowHotspot setValue:@"â" color:KHTextDim()];
-    [self.rowInterfaces setValue:@"â" color:KHTextDim()];
+    self.statusTitleLabel.text = @"尚未探测";
+    self.statusDetailLabel.text = @"点击“重新探测”检查当前网络能否直连 lockdownd 62078。";
+    [self.pill setSubtitle:@"点击打开" color:[UIColor colorWithWhite:0.72 alpha:1.0]];
+    [self.rowDirect setValue:@"—" color:KHTextDim()];
+    [self.rowWiFi setValue:@"—" color:KHTextDim()];
+    [self.rowHotspot setValue:@"—" color:KHTextDim()];
+    [self.rowInterfaces setValue:@"—" color:KHTextDim()];
     [self updateHookRow];
     self.rerunButton.enabled = YES;
     self.rerunButton.alpha = 1.0;
@@ -683,13 +683,13 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 - (void)applyProbeStart {
     self.statusIcon.image = [UIImage systemImageNamed:@"ellipsis.circle.fill"];
     self.statusIcon.tintColor = KHAccentOrange();
-    self.statusTitleLabel.text = @"æ­£å¨æ¢æµâ¦";
-    self.statusDetailLabel.text = @"æµè¯ mapped-IPv6 + lo0 æºå°åè·¯å¾ï¼éå¸¸ 1â3 ç§ã";
-    [self.pill setSubtitle:@"æ¢æµä¸­â¦" color:KHAccentOrange()];
-    [self.rowDirect setValue:@"æ£æµä¸­â¦" color:KHAccentOrange()];
-    [self.rowWiFi setValue:@"â¦" color:KHTextDim()];
-    [self.rowHotspot setValue:@"â¦" color:KHTextDim()];
-    [self.rowInterfaces setValue:@"â¦" color:KHTextDim()];
+    self.statusTitleLabel.text = @"正在探测…";
+    self.statusDetailLabel.text = @"测试 mapped-IPv6 + lo0 源地址路径，通常 1–3 秒。";
+    [self.pill setSubtitle:@"探测中…" color:KHAccentOrange()];
+    [self.rowDirect setValue:@"检测中…" color:KHAccentOrange()];
+    [self.rowWiFi setValue:@"…" color:KHTextDim()];
+    [self.rowHotspot setValue:@"…" color:KHTextDim()];
+    [self.rowInterfaces setValue:@"…" color:KHTextDim()];
     [self updateHookRow];
     self.rerunButton.enabled = NO;
     self.rerunButton.alpha = 0.55;
@@ -704,9 +704,9 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.statusIcon.tintColor = statusColor;
     self.statusTitleLabel.text = snapshot.statusTitle;
     self.statusDetailLabel.text = snapshot.statusDetail;
-    [self.pill setSubtitle:passed ? @"æ¢æµéè¿" : @"æ¢æµæªéè¿" color:statusColor];
+    [self.pill setSubtitle:passed ? @"探测通过" : @"探测未通过" color:statusColor];
 
-    [self.rowDirect setValue:passed ? @"éè¿" : @"æªéè¿" color:statusColor];
+    [self.rowDirect setValue:passed ? @"通过" : @"未通过" color:statusColor];
 
     BOOL hasWiFi = NO;
     BOOL hasHotspot = NO;
@@ -715,25 +715,25 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         if ([candidate hasPrefix:@"bridge"]) hasHotspot = YES;
     }
     if (snapshot.wifiDirect) {
-        [self.rowWiFi setValue:@"éè¿" color:KHAccentGreen()];
+        [self.rowWiFi setValue:@"通过" color:KHAccentGreen()];
     } else if (hasWiFi) {
-        [self.rowWiFi setValue:@"æªéè¿" color:KHAccentRed()];
+        [self.rowWiFi setValue:@"未通过" color:KHAccentRed()];
     } else {
-        [self.rowWiFi setValue:@"ä¸å¯ç¨" color:KHTextDim()];
+        [self.rowWiFi setValue:@"不可用" color:KHTextDim()];
     }
     if (snapshot.hotspotBridgeDirect) {
-        [self.rowHotspot setValue:@"éè¿" color:KHAccentGreen()];
+        [self.rowHotspot setValue:@"通过" color:KHAccentGreen()];
     } else if (hasHotspot) {
-        [self.rowHotspot setValue:@"æªéè¿" color:KHAccentRed()];
+        [self.rowHotspot setValue:@"未通过" color:KHAccentRed()];
     } else {
-        [self.rowHotspot setValue:@"ä¸å¯ç¨" color:KHTextDim()];
+        [self.rowHotspot setValue:@"不可用" color:KHTextDim()];
     }
 
     [self updateHookRow];
 
     NSString *interfaces = snapshot.candidates.count > 0
         ? [snapshot.candidates componentsJoinedByString:@", "]
-        : @"æ åéæ¥å£";
+        : @"无候选接口";
     [self.rowInterfaces setValue:interfaces color:[UIColor colorWithWhite:1.0 alpha:0.88]];
 
     self.logView.text = snapshot.log;
@@ -746,13 +746,13 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 - (void)updateHookRow {
     Keyhole *keyhole = [Keyhole shared];
     if (!keyhole.hookInstalled) {
-        [self.rowHook setValue:@"æªå¯ç¨" color:KHAccentRed()];
+        [self.rowHook setValue:@"未启用" color:KHAccentRed()];
         return;
     }
     NSUInteger attempts = keyhole.rerouteAttemptCount;
     NSString *text = attempts > 0
-        ? [NSString stringWithFormat:@"å·²å¯ç¨ Â· æ¥ç®¡ %lu æ¬¡", (unsigned long)attempts]
-        : @"å·²å¯ç¨";
+        ? [NSString stringWithFormat:@"已启用 · 接管 %lu 次", (unsigned long)attempts]
+        : @"已启用";
     [self.rowHook setValue:text color:KHAccentGreen()];
 }
 
@@ -778,13 +778,13 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
 - (void)handleCopy {
     KeyholeProbeSnapshot *snapshot = [Keyhole shared].snapshot;
-    NSString *text = snapshot.log.length > 0 ? snapshot.log : @"[Keyhole] å°æªçææ¢æµæ¥å¿";
+    NSString *text = snapshot.log.length > 0 ? snapshot.log : @"[Keyhole] 尚未生成探测日志";
     UIPasteboard.generalPasteboard.string = text;
-    [self.copyButton setTitle:@"å·²å¤å¶" forState:UIControlStateNormal];
+    [self.copyButton setTitle:@"已复制" forState:UIControlStateNormal];
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        [weakSelf.copyButton setTitle:@"å¤å¶æ¥å¿" forState:UIControlStateNormal];
+        [weakSelf.copyButton setTitle:@"复制日志" forState:UIControlStateNormal];
     });
 }
 
@@ -792,7 +792,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.detailsExpanded = !self.detailsExpanded;
     self.logView.hidden = !self.detailsExpanded;
     self.logHeightConstraint.constant = self.detailsExpanded ? 164.0 : 0.0;
-    [self.detailsButton setTitle:self.detailsExpanded ? @"æ¶èµ·è¯¦æ" : @"æ¥çè¯¦æ"
+    [self.detailsButton setTitle:self.detailsExpanded ? @"收起详情" : @"查看详情"
                         forState:UIControlStateNormal];
     if (self.detailsExpanded) {
         self.logView.contentOffset = CGPointZero;
