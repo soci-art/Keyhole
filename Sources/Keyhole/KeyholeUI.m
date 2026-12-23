@@ -190,6 +190,11 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.alpha = highlighted ? 0.78 : 1.0;
 }
 
+- (BOOL)accessibilityActivate {
+    [self sendActionsForControlEvents:UIControlEventTouchUpInside];
+    return YES;
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat radius = CGRectGetHeight(self.bounds) / 2.0;
@@ -228,6 +233,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 @property (nonatomic, strong) UIButton *copyButton;
 @property (nonatomic, strong) UIButton *detailsButton;
 @property (nonatomic, strong) UITextView *logView;
+@property (nonatomic, strong) UIStackView *contentStack;
 @property (nonatomic, strong) NSLayoutConstraint *logHeightConstraint;
 @property (nonatomic, assign, readwrite) BOOL panelVisible;
 @property (nonatomic, assign) BOOL detailsExpanded;
@@ -257,7 +263,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 }
 
 - (void)loadView {
-    KHOverlayRootView *root = [[KHOverlayRootView alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    KHOverlayRootView *root = [[KHOverlayRootView alloc] initWithFrame:CGRectZero];
     root.backgroundColor = UIColor.clearColor;
     root.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.view = root;
@@ -335,17 +341,34 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         [blur.bottomAnchor constraintEqualToAnchor:self.panel.bottomAnchor],
     ]];
 
+    UIScrollView *scrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
+    scrollView.translatesAutoresizingMaskIntoConstraints = NO;
+    scrollView.backgroundColor = UIColor.clearColor;
+    scrollView.showsVerticalScrollIndicator = YES;
+    scrollView.alwaysBounceVertical = NO;
+    scrollView.delaysContentTouches = NO;
+    scrollView.directionalLockEnabled = YES;
+    [blur.contentView addSubview:scrollView];
+    [NSLayoutConstraint activateConstraints:@[
+        [scrollView.leadingAnchor constraintEqualToAnchor:blur.contentView.leadingAnchor],
+        [scrollView.trailingAnchor constraintEqualToAnchor:blur.contentView.trailingAnchor],
+        [scrollView.topAnchor constraintEqualToAnchor:blur.contentView.topAnchor],
+        [scrollView.bottomAnchor constraintEqualToAnchor:blur.contentView.bottomAnchor],
+    ]];
+
     UIStackView *stack = [[UIStackView alloc] init];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.axis = UILayoutConstraintAxisVertical;
     stack.alignment = UIStackViewAlignmentFill;
     stack.spacing = 10;
-    [blur.contentView addSubview:stack];
+    self.contentStack = stack;
+    [scrollView addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
-        [stack.leadingAnchor constraintEqualToAnchor:blur.contentView.leadingAnchor constant:18],
-        [stack.trailingAnchor constraintEqualToAnchor:blur.contentView.trailingAnchor constant:-18],
-        [stack.topAnchor constraintEqualToAnchor:blur.contentView.topAnchor constant:16],
-        [stack.bottomAnchor constraintEqualToAnchor:blur.contentView.bottomAnchor constant:-16],
+        [stack.leadingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.leadingAnchor constant:18],
+        [stack.trailingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.trailingAnchor constant:-18],
+        [stack.topAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.topAnchor constant:16],
+        [stack.bottomAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.bottomAnchor constant:-16],
+        [stack.widthAnchor constraintEqualToAnchor:scrollView.frameLayoutGuide.widthAnchor constant:-36],
     ]];
 
     // Header
@@ -368,12 +391,12 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     [close setImage:[UIImage systemImageNamed:@"xmark"] forState:UIControlStateNormal];
     close.tintColor = [UIColor colorWithWhite:1.0 alpha:0.70];
     close.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.09];
-    close.layer.cornerRadius = 15;
+    close.layer.cornerRadius = 22;
     close.layer.cornerCurve = kCACornerCurveContinuous;
     [close addTarget:self action:@selector(handleClose) forControlEvents:UIControlEventTouchUpInside];
     [NSLayoutConstraint activateConstraints:@[
-        [close.widthAnchor constraintEqualToConstant:30],
-        [close.heightAnchor constraintEqualToConstant:30],
+        [close.widthAnchor constraintEqualToConstant:44],
+        [close.heightAnchor constraintEqualToConstant:44],
     ]];
     close.accessibilityLabel = @"关闭 Keyhole 面板";
 
@@ -462,7 +485,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.logView.editable = NO;
     self.logView.selectable = YES;
     self.logView.scrollEnabled = YES;
-    self.logView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.26];
+    self.logView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.26];
     self.logView.textColor = [UIColor colorWithWhite:1.0 alpha:0.74];
     self.logView.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightRegular];
     self.logView.textContainerInset = UIEdgeInsetsMake(8, 8, 8, 8);
@@ -479,9 +502,9 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.pill = [[KHPillView alloc] initWithFrame:CGRectMake(0, 0, 168, 50)];
     [self.view addSubview:self.pill];
 
-    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self
-                                                                          action:@selector(handlePillTap)];
-    [self.pill addGestureRecognizer:tap];
+    [self.pill addTarget:self
+                  action:@selector(handlePillTap)
+        forControlEvents:UIControlEventTouchUpInside];
 
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self
                                                                           action:@selector(handlePillPan:)];
@@ -510,11 +533,8 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
 - (UIEdgeInsets)safeInsets {
     UIEdgeInsets insets = self.view.safeAreaInsets;
-    if (insets.top <= 0.0) {
-        insets.top = 44.0;
-    }
-    if (insets.bottom <= 0.0) {
-        insets.bottom = 24.0;
+    if (insets.top <= 0.0 && insets.bottom <= 0.0 && self.view.window != nil) {
+        insets = self.view.window.safeAreaInsets;
     }
     return insets;
 }
@@ -548,10 +568,13 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         return;
     }
 
-    CGSize fitting = [self.panel systemLayoutSizeFittingSize:CGSizeMake(maxWidth, UILayoutFittingCompressedSize.height)
-                                    withHorizontalFittingPriority:UILayoutPriorityRequired
-                                          verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
-    CGFloat height = MIN(ceil(fitting.height), maxHeight);
+    // Force a real width first so the scroll view's content guide resolves the
+    // stack width; then read the stack's laid-out height. UIScrollView itself
+    // has no intrinsic height, so fitting the panel directly would yield 0.
+    self.panel.frame = CGRectMake(0, 0, maxWidth, 100.0);
+    [self.panel layoutIfNeeded];
+    CGFloat contentHeight = CGRectGetHeight(self.contentStack.frame) + 32.0;
+    CGFloat height = MAX(140.0, MIN(ceil(contentHeight), maxHeight));
     CGFloat x = round((bounds.size.width - maxWidth) / 2.0);
     CGFloat availableHeight = bounds.size.height - insets.top - insets.bottom;
     CGFloat y = round(insets.top + (availableHeight - height) / 2.0);
@@ -594,7 +617,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     if (self.panelVisible == visible) {
         return;
     }
-    self.panelVisible = visible;
+    _panelVisible = visible;
     self.panel.hidden = !visible;
     if (visible) {
         [self refreshFromManager];
@@ -845,8 +868,8 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
                            name:UISceneDidActivateNotification
                          object:nil];
             [center addObserver:self
-                       selector:@selector(handleSceneDidActivate:)
-                           name:UISceneWillConnectNotification
+                       selector:@selector(handleSceneDidDisconnect:)
+                           name:UISceneDidDisconnectNotification
                          object:nil];
         }
         [center addObserver:self
@@ -868,20 +891,24 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
 - (nullable UIWindowScene *)activeWindowScene {
     if (@available(iOS 13.0, *)) {
-        UIWindowScene *fallback = nil;
+        UIWindowScene *activeScene = nil;
+        UIWindowScene *keyWindowScene = nil;
         for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
             if (![scene isKindOfClass:UIWindowScene.class]) {
                 continue;
             }
             UIWindowScene *windowScene = (UIWindowScene *)scene;
             if (windowScene.activationState == UISceneActivationStateForegroundActive) {
-                return windowScene;
+                activeScene = windowScene;
             }
-            if (fallback == nil) {
-                fallback = windowScene;
+            for (UIWindow *window in windowScene.windows) {
+                if (window != self.window && window.isKeyWindow) {
+                    keyWindowScene = windowScene;
+                    break;
+                }
             }
         }
-        return fallback;
+        return keyWindowScene ?: activeScene;
     }
     return nil;
 }
@@ -893,10 +920,13 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         });
         return;
     }
+    UIWindowScene *scene = [self activeWindowScene];
     if (self.window != nil) {
+        if (scene != nil && self.window.windowScene != scene) {
+            self.window.windowScene = scene;
+        }
         return;
     }
-    UIWindowScene *scene = [self activeWindowScene];
     if (scene == nil) {
         return;
     }
@@ -927,10 +957,19 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     [self attachIfPossible];
 }
 
-- (void)handleWindowDidBecomeKey:(NSNotification *)notification {
-    if (self.window == nil) {
-        [self attachIfPossible];
+- (void)handleSceneDidDisconnect:(NSNotification *)notification {
+    if (self.window == nil || notification.object != self.window.windowScene) {
+        return;
     }
+    self.overlay.onPanelVisibilityChanged = nil;
+    self.window.hidden = YES;
+    self.window = nil;
+    self.overlay = nil;
+    self.panelVisible = NO;
+}
+
+- (void)handleWindowDidBecomeKey:(NSNotification *)notification {
+    [self attachIfPossible];
 }
 
 - (void)showPanel {
