@@ -7,5 +7,6 @@ English | [中文](CHANGELOG.md)
 - First source version (no GitHub Release yet).
 - `libkeyhole.dylib`: fishhook-based `connect()` reroute for local port 62078 connections; the panel master switch defaults to off and enables it only when turned on.
 - ldprobe-compatible probe using mapped IPv6, `IPV6_BOUND_IF=lo0` and a non-point-to-point source address, with an unhooked negative control.
-- In-app overlay: draggable pill, pass/fail panel, detail log, re-probe and copy-log actions.
+- In-app overlay: draggable pill, master switch, pass/fail panel, detail log, re-probe and copy-log actions.
+- Fixed a recursive stack overflow from a re-entrant `UIWindowDidBecomeVisibleNotification` during overlay attach (SideStore 0.7.0 device crash report).
 - Build script, CI workflow, IPA injection helper and source contract tests.

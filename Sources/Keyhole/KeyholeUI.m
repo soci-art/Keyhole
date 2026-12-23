@@ -947,6 +947,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 @property (nonatomic, strong, nullable) KHOverlayWindow *window;
 @property (nonatomic, strong, nullable) KeyholeOverlayViewController *overlay;
 @property (nonatomic, assign) BOOL installed;
+@property (nonatomic, assign) BOOL attaching;
 @property (nonatomic, assign) BOOL pendingShowPanel;
 @property (nonatomic, assign, readwrite) BOOL panelVisible;
 @end
@@ -1043,6 +1044,9 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         });
         return;
     }
+    if (self.attaching) {
+        return;
+    }
     UIWindowScene *scene = [self activeWindowScene];
     if (self.window != nil) {
         if (scene != nil && self.window.windowScene != scene) {
@@ -1071,6 +1075,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         }
     }
 
+    self.attaching = YES;
     KeyholeOverlayViewController *overlay = [[KeyholeOverlayViewController alloc] init];
     KHOverlayWindow *window = nil;
     if (scene != nil) {
@@ -1096,6 +1101,18 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     window.backgroundColor = UIColor.clearColor;
     window.rootViewController = overlay;
 
+    // Publish the window/overlay BEFORE making the window visible. Setting
+    // hidden=NO posts UIWindowDidBecomeVisibleNotification synchronously; if
+    // self.window were still nil, the re-entrant attach call would create
+    // windows forever and overflow the stack (crash report 2026-12-24 004158).
+    __weak typeof(self) weakSelf = self;
+    overlay.onPanelVisibilityChanged = ^(BOOL visible) {
+        weakSelf.panelVisible = visible;
+    };
+    self.overlay = overlay;
+    self.window = window;
+    self.panelVisible = NO;
+
     // Force the root view to exist and take the window's full bounds. Relying
     // on lazy sizing left the overlay with a zero-sized root view in some
     // host apps, so the pill never appeared.
@@ -1107,16 +1124,9 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     [overlay.view setNeedsLayout];
     [overlay.view layoutIfNeeded];
 
-    __weak typeof(self) weakSelf = self;
-    overlay.onPanelVisibilityChanged = ^(BOOL visible) {
-        weakSelf.panelVisible = visible;
-    };
-
-    self.overlay = overlay;
-    self.window = window;
-    self.panelVisible = NO;
     NSLog(@"[Keyhole] overlay attached scene=%@ bounds=%@",
           scene != nil ? @"yes" : @"legacy", NSStringFromCGRect(window.bounds));
+    self.attaching = NO;
 
     if (self.pendingShowPanel) {
         self.pendingShowPanel = NO;
