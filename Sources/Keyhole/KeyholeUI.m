@@ -112,7 +112,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         _valueLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         _valueLabel.numberOfLines = 1;
         [_valueLabel setContentCompressionResistancePriority:UILayoutPriorityDefaultLow
-                                                     forAxis:UILayoutConstraintAxisHorizontal];
+                                                    forAxis:UILayoutConstraintAxisHorizontal];
 
         UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[_titleLabel, _valueLabel]];
         stack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1101,7 +1101,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
     // Publish the window/overlay BEFORE making the window visible. Setting
     // hidden=NO posts UIWindowDidBecomeVisibleNotification synchronously; if
-    // self.window were still nil, the re-entrant attach call would create
+    // self.window would still nil, the re-entrant attach call would create
     // windows forever and overflow the stack (crash report 2026-12-24 004158).
     __weak typeof(self) weakSelf = self;
     overlay.onPanelVisibilityChanged = ^(BOOL visible) {
