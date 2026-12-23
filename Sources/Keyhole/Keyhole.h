@@ -50,9 +50,9 @@ FOUNDATION_EXPORT NSNotificationName const KeyholeProbeDidFinishNotification;
 
 @property (class, nonatomic, readonly) Keyhole *shared;
 
-@property (nonatomic, assign, readonly) BOOL hookInstalled;
-@property (nonatomic, assign, readonly) BOOL probing;
-@property (nonatomic, strong, readonly, nullable) KeyholeProbeSnapshot *snapshot;
+@property (atomic, assign, readonly) BOOL hookInstalled;
+@property (atomic, assign, readonly) BOOL probing;
+@property (atomic, strong, readonly, nullable) KeyholeProbeSnapshot *snapshot;
 
 /// Installs the hook and overlay UI. Idempotent; safe to call repeatedly.
 - (void)start;

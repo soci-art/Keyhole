@@ -1,5 +1,7 @@
 # Keyhole
 
+中文 | [English](README.en.md)
+
 Keyhole 是一个可注入 iOS App 的 `.dylib` 插件，把 [zhosix/ldprobe](https://github.com/zhosix/ldprobe) 的无 VPN `lockdownd` 直连能力做成开箱即用的形式：
 
 - 在目标 App 进程内 hook `connect()`：把发往本机 `62078` 的连接改写成 ldprobe 的 mapped-IPv6 + `IPV6_BOUND_IF=lo0` + 非 P2P 源地址路径。

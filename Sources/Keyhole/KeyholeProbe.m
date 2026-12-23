@@ -1,5 +1,6 @@
 #import "Keyhole.h"
 #import "KeyholeHook.h"
+#import "KeyholeProbe.h"
 
 #import <UIKit/UIKit.h>
 #import <arpa/inet.h>
