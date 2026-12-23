@@ -485,7 +485,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.logView.editable = NO;
     self.logView.selectable = YES;
     self.logView.scrollEnabled = YES;
-    self.logView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.26];
+    self.logView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.26];
     self.logView.textColor = [UIColor colorWithWhite:1.0 alpha:0.74];
     self.logView.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightRegular];
     self.logView.textContainerInset = UIEdgeInsetsMake(8, 8, 8, 8);
