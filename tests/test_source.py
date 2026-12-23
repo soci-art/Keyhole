@@ -77,7 +77,7 @@ check("UI shows disabled state", "已关闭" in UI and "总开关默认关闭" i
 check("UI shows probing state", "正在探测" in UI)
 check("UI has detail log toggle", "查看详情" in UI and "收起详情" in UI)
 check("overlay root is touch pass-through", "isDescendantOfView:self.pillView" in UI and "isDescendantOfView:self.panelView" in UI)
-check("overlay window hitTest returns nil for itself/root", "hit == self || hit == self.rootViewController.view" in UI)
+check("overlay window hitTest only accepts pill/panel", "overlayRoot.pillView" in UI and "overlayRoot.panelView" in UI and "return nil;" in UI)
 check("overlay window does not steal key", "canBecomeKeyWindow" in UI and "return NO;" in UI)
 check("overlay attaches to window scene", "initWithWindowScene:scene" in UI)
 attach_pos=UI.find("self.window = window;")

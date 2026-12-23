@@ -16,13 +16,27 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 #pragma mark - Pass-through views
 
 @interface KHOverlayRootView : UIView
+@property (nonatomic, weak, nullable) UIView *pillView;
+@property (nonatomic, weak, nullable) UIView *panelView;
 @end
 
 @implementation KHOverlayRootView
 /// The overlay window must never swallow touches meant for the host app.
+/// Only the pill and a visible panel are allowed to receive touches; every
+/// other point returns nil so UIKit continues to the host window below.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
-    return hit == self ? nil : hit;
+    if (hit == nil || hit == self) {
+        return nil;
+    }
+    if (self.pillView != nil && [hit isDescendantOfView:self.pillView]) {
+        return hit;
+    }
+    if (self.panelView != nil && !self.panelView.hidden &&
+        [hit isDescendantOfView:self.panelView]) {
+        return hit;
+    }
+    return nil;
 }
 @end
 
@@ -33,6 +47,33 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 /// Never become key: the host app keeps its keyboard, status bar and focus.
 - (BOOL)canBecomeKeyWindow {
     return NO;
+}
+
+/// Belt-and-braces pass-through: a full-screen UIWindow can return itself from
+/// hitTest when no subview is hit, which would swallow every host touch.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *root = self.rootViewController.view;
+    if (![root isKindOfClass:KHOverlayRootView.class]) {
+        return nil;
+    }
+    KHOverlayRootView *overlayRoot = (KHOverlayRootView *)root;
+    UIView *pill = overlayRoot.pillView;
+    if (pill != nil && !pill.hidden) {
+        CGPoint pillPoint = [pill convertPoint:point fromView:self];
+        if ([pill pointInside:pillPoint withEvent:event]) {
+            UIView *hit = [pill hitTest:pillPoint withEvent:event];
+            return hit ?: pill;
+        }
+    }
+    UIView *panel = overlayRoot.panelView;
+    if (panel != nil && !panel.hidden) {
+        CGPoint panelPoint = [panel convertPoint:point fromView:self];
+        if ([panel pointInside:panelPoint withEvent:event]) {
+            UIView *hit = [panel hitTest:panelPoint withEvent:event];
+            return hit ?: panel;
+        }
+    }
+    return nil;
 }
 @end
 
@@ -337,6 +378,9 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.panel.clipsToBounds = YES;
     self.panel.hidden = YES;
     [self.view addSubview:self.panel];
+    if ([self.view isKindOfClass:KHOverlayRootView.class]) {
+        ((KHOverlayRootView *)self.view).panelView = self.panel;
+    }
 
     UIVisualEffectView *blur = [[UIVisualEffectView alloc]
         initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark]];
@@ -547,6 +591,9 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 - (void)buildPill {
     self.pill = [[KHPillView alloc] initWithFrame:CGRectMake(0, 0, 168, 50)];
     [self.view addSubview:self.pill];
+    if ([self.view isKindOfClass:KHOverlayRootView.class]) {
+        ((KHOverlayRootView *)self.view).pillView = self.pill;
+    }
 
     [self.pill addTarget:self
                   action:@selector(handlePillTap)
@@ -836,6 +883,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 }
 
 - (void)handleMasterSwitch {
+    NSLog(@"[Keyhole] master switch toggled to %d", self.masterSwitch.isOn ? 1 : 0);
     BOOL wanted = self.masterSwitch.isOn;
     BOOL actual = [[Keyhole shared] setMasterEnabled:wanted];
     if (actual != wanted) {
@@ -902,6 +950,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 }
 
 - (void)handlePillTap {
+    NSLog(@"[Keyhole] pill tapped, panelVisible=%d", self.panelVisible ? 1 : 0);
     [self setPanelVisible:!self.panelVisible];
 }
 
@@ -1099,6 +1148,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     }
     window.windowLevel = UIWindowLevelAlert + 5.0;
     window.backgroundColor = UIColor.clearColor;
+    window.userInteractionEnabled = YES;
     window.rootViewController = overlay;
 
     // Publish the window/overlay BEFORE making the window visible. Setting
