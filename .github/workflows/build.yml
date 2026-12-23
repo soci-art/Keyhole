@@ -1,3 +1,4 @@
+
 name: Build Keyhole
 
 on:
@@ -8,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - name: Checkout
