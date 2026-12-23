@@ -231,7 +231,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 @property (nonatomic, strong) KHStatusRow *rowHook;
 @property (nonatomic, strong) KHStatusRow *rowInterfaces;
 @property (nonatomic, strong) UIButton *rerunButton;
-@property (nonatomic, strong) UIButton *copyButton;
+@property (nonatomic, strong) UIButton *copyLogButton;
 @property (nonatomic, strong) UIButton *detailsButton;
 @property (nonatomic, strong) UITextView *logView;
 @property (nonatomic, strong) UIStackView *contentStack;
@@ -468,13 +468,13 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     // Actions
     self.rerunButton = [self chromeButtonWithTitle:@"重新探测" color:KHAccentGreen()];
     [self.rerunButton addTarget:self action:@selector(handleRerun) forControlEvents:UIControlEventTouchUpInside];
-    self.copyButton = [self chromeButtonWithTitle:@"复制日志" color:[UIColor colorWithWhite:1.0 alpha:0.12]];
-    [self.copyButton addTarget:self action:@selector(handleCopy) forControlEvents:UIControlEventTouchUpInside];
+    self.copyLogButton = [self chromeButtonWithTitle:@"复制日志" color:[UIColor colorWithWhite:1.0 alpha:0.12]];
+    [self.copyLogButton addTarget:self action:@selector(handleCopy) forControlEvents:UIControlEventTouchUpInside];
     self.detailsButton = [self chromeButtonWithTitle:@"查看详情" color:[UIColor colorWithWhite:1.0 alpha:0.12]];
     [self.detailsButton addTarget:self action:@selector(handleDetails) forControlEvents:UIControlEventTouchUpInside];
 
     UIStackView *actions = [[UIStackView alloc] initWithArrangedSubviews:@[
-        self.rerunButton, self.copyButton, self.detailsButton
+        self.rerunButton, self.copyLogButton, self.detailsButton
     ]];
     actions.axis = UILayoutConstraintAxisHorizontal;
     actions.alignment = UIStackViewAlignmentFill;
@@ -519,10 +519,11 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     if ([defaults objectForKey:KHPillXDefaultsKey] != nil) {
         self.hasCustomPillPosition = YES;
-        self.normalizedPillCenter = CGPointMake([defaults doubleForKey:KHPillXDefaultsKey],
-                                                [defaults doubleForKey:KHPillYDefaultsKey]);
-        self.normalizedPillCenter.x = MAX(0.0, MIN(1.0, self.normalizedPillCenter.x));
-        self.normalizedPillCenter.y = MAX(0.0, MIN(1.0, self.normalizedPillCenter.y));
+        CGPoint center = CGPointMake([defaults doubleForKey:KHPillXDefaultsKey],
+                                     [defaults doubleForKey:KHPillYDefaultsKey]);
+        center.x = MAX(0.0, MIN(1.0, center.x));
+        center.y = MAX(0.0, MIN(1.0, center.y));
+        self.normalizedPillCenter = center;
     }
 }
 
@@ -780,11 +781,11 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     KeyholeProbeSnapshot *snapshot = [Keyhole shared].snapshot;
     NSString *text = snapshot.log.length > 0 ? snapshot.log : @"[Keyhole] 尚未生成探测日志";
     UIPasteboard.generalPasteboard.string = text;
-    [self.copyButton setTitle:@"已复制" forState:UIControlStateNormal];
+    [self.copyLogButton setTitle:@"已复制" forState:UIControlStateNormal];
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        [weakSelf.copyButton setTitle:@"复制日志" forState:UIControlStateNormal];
+        [weakSelf.copyLogButton setTitle:@"复制日志" forState:UIControlStateNormal];
     });
 }
 
@@ -829,11 +830,12 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         CGSize size = self.pill.bounds.size;
         CGFloat spanX = MAX(1.0, CGRectGetWidth(safe) - size.width);
         CGFloat spanY = MAX(1.0, CGRectGetHeight(safe) - size.height);
-        self.normalizedPillCenter = CGPointMake(
+        CGPoint normalized = CGPointMake(
             (self.pill.center.x - size.width / 2.0 - CGRectGetMinX(safe)) / spanX,
             (self.pill.center.y - size.height / 2.0 - CGRectGetMinY(safe)) / spanY);
-        self.normalizedPillCenter.x = MAX(0.0, MIN(1.0, self.normalizedPillCenter.x));
-        self.normalizedPillCenter.y = MAX(0.0, MIN(1.0, self.normalizedPillCenter.y));
+        normalized.x = MAX(0.0, MIN(1.0, normalized.x));
+        normalized.y = MAX(0.0, MIN(1.0, normalized.y));
+        self.normalizedPillCenter = normalized;
         self.hasCustomPillPosition = YES;
         self.draggingPill = NO;
         [self savePillPosition];
