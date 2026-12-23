@@ -1,0 +1,21 @@
+Keyhole
+Copyright (c) 2026 soci-art
+
+Keyhole is a derivative work of:
+
+  ldprobe — Copyright (c) 2026 zhosix
+  https://github.com/zhosix/ldprobe
+  License: GNU Affero General Public License v3.0 only (AGPL-3.0-only)
+
+The mapped-IPv6 / IPV6_BOUND_IF=lo0 / non-P2P source transport and the probe
+sequence are adapted from ldprobe's poc/LDProbe/ProbeApp.swift. Keyhole is
+distributed under the same license: AGPL-3.0-only. See LICENSE.
+
+Keyhole bundles fishhook:
+
+  fishhook — Copyright (c) 2013, Facebook, Inc.
+  https://github.com/facebook/fishhook
+  License: BSD 2-Clause (see Sources/ThirdParty/fishhook/LICENSE)
+
+The upstream ldprobe README is preserved for reference at
+docs/UPSTREAM-ldprobe-README.md.
