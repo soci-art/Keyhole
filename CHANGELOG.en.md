@@ -2,7 +2,7 @@
 
 English | [中文](CHANGELOG.md)
 
-## 1.0.0 — 2026-12-23
+## 0.1.0 — 2026-12-23
 
 - First source version (no GitHub Release yet).
 - `libkeyhole.dylib`: fishhook-based `connect()` reroute for local port 62078 connections.

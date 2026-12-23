@@ -8,7 +8,7 @@ Keyhole is an injectable iOS `.dylib` plugin that turns [zhosix/ldprobe](https:/
 - Adds an in-app floating status UI: a Keyhole pill in the top-right corner opens a panel that shows **probe passed / probe failed**, available interfaces, hook state and the full probe log.
 - The probe itself always uses the unhooked `connect()` for its negative control, so an installed hook cannot fake the result.
 
-> Current version: `1.0.0`, source stage, **no Release published yet**. Run the matrix in [docs/TESTING.en.md](docs/TESTING.en.md) on a device before relying on it.
+> Current version: `0.1.0`, source stage, **no Release published yet**. Run the matrix in [docs/TESTING.en.md](docs/TESTING.en.md) on a device before relying on it.
 
 ## What it solves
 
@@ -88,7 +88,7 @@ If you inject with Sideloadly or a similar tool, this script is not needed.
 
 ## Version and status
 
-- `1.0.0` — first source version: hook, probe, in-app panel, build script and CI.
+- `0.1.0` — first source version: hook, probe, in-app panel, build script and CI.
 - Not yet verified on a physical device (this repository was generated in an environment without a compiler). See [docs/TESTING.en.md](docs/TESTING.en.md) for the device test matrix.
 - See [docs/ARCHITECTURE.en.md](docs/ARCHITECTURE.en.md) for design details.
 

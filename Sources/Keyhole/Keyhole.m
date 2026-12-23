@@ -6,7 +6,7 @@
 #import <UIKit/UIKit.h>
 #import <math.h>
 
-NSString * const KeyholeVersionString = @"1.0.0";
+NSString * const KeyholeVersionString = @"0.1.0";
 NSNotificationName const KeyholeProbeDidStartNotification = @"com.sociart.keyhole.probe.didStart";
 NSNotificationName const KeyholeProbeDidFinishNotification = @"com.sociart.keyhole.probe.didFinish";
 

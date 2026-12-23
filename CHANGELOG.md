@@ -2,7 +2,7 @@
 
 中文 | [English](CHANGELOG.en.md)
 
-## 1.0.0 — 2026-12-23
+## 0.1.0 — 2026-12-23
 
 - 首个源码版本（尚未创建 GitHub Release）。
 - `libkeyhole.dylib`：基于 fishhook 的 `connect()` 重定向，接管本机 62078 连接。

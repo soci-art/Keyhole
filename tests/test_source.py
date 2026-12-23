@@ -65,7 +65,7 @@ check("manager installs hook", "KHInstallConnectHook()" in MANAGER)
 check("manager skips app extensions", '"appex"' in MANAGER)
 check("manager runs probe off main queue", "dispatch_async(self.probeQueue" in MANAGER)
 check("manager posts finish on main", "KeyholeProbeDidFinishNotification" in MANAGER)
-check("version is 1.0.0", 'KeyholeVersionString = @"1.0.0"' in MANAGER)
+check("version is 0.1.0", 'KeyholeVersionString = @"0.1.0"' in MANAGER)
 check("public header exposes pass/fail snapshot", "directReachable" in HEADER and "statusTitle" in HEADER)
 
 # --- UI ---

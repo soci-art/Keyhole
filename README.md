@@ -8,7 +8,7 @@ Keyhole 是一个可注入 iOS App 的 `.dylib` 插件，把 [zhosix/ldprobe](ht
 - App 内悬浮显示探测状态：右上角 Keyhole 胶囊；点开面板后直接显示 **探测通过 / 探测未通过**、可用接口、Hook 状态和完整探测日志。
 - 探测使用未 hook 的原始 `connect()` 做 negative control，结果不会被自己的 Hook 伪造。
 
-> 当前版本：`1.0.0`，源码阶段，**尚未打 Release**。在真机上验证前请按 [docs/TESTING.md](docs/TESTING.md) 跑测试矩阵。
+> 当前版本：`0.1.0`，源码阶段，**尚未打 Release**。在真机上验证前请按 [docs/TESTING.md](docs/TESTING.md) 跑测试矩阵。
 
 ## 它解决什么
 
@@ -88,7 +88,7 @@ bash scripts/inject.sh --ipa input.ipa --dylib build/Keyhole/libkeyhole.dylib \
 
 ## 版本与状态
 
-- `1.0.0` — 首个源码版：Hook、探测、App 内面板、构建脚本、CI。
+- `0.1.0` — 首个源码版：Hook、探测、App 内面板、构建脚本、CI。
 - 尚未在真机上验证（本仓库在无编译器环境中生成）；真机测试清单见 [docs/TESTING.md](docs/TESTING.md)。
 - 架构说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 

@@ -1,4 +1,4 @@
-# Keyhole 1.0.0 发行说明
+# Keyhole 0.1.0 发行说明
 
 中文 | [English](RELEASE_NOTES.en.md)
 

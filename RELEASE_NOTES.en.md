@@ -1,4 +1,4 @@
-# Keyhole 1.0.0 Release Notes
+# Keyhole 0.1.0 Release Notes
 
 English | [中文](RELEASE_NOTES.md)
 

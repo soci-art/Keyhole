@@ -72,8 +72,8 @@ xcrun --sdk iphoneos clang \
   -framework CoreGraphics \
   -framework QuartzCore \
   -install_name @rpath/libkeyhole.dylib \
-  -compatibility_version 1.0.0 \
-  -current_version 1.0.0 \
+  -compatibility_version 0.1.0 \
+  -current_version 0.1.0 \
   -Wl,-dead_strip \
   -o "$DYLIB" \
   "${SOURCES[@]}"

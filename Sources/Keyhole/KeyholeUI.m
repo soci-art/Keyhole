@@ -573,7 +573,16 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     // has no intrinsic height, so fitting the panel directly would yield 0.
     self.panel.frame = CGRectMake(0, 0, maxWidth, 100.0);
     [self.panel layoutIfNeeded];
-    CGFloat contentHeight = CGRectGetHeight(self.contentStack.frame) + 32.0;
+    [self.contentStack layoutIfNeeded];
+    CGFloat stackHeight = CGRectGetHeight(self.contentStack.frame);
+    if (stackHeight <= 1.0) {
+        CGSize fitting = [self.contentStack
+            systemLayoutSizeFittingSize:CGSizeMake(MAX(1.0, maxWidth - 36.0), UILayoutFittingCompressedSize.height)
+            withHorizontalFittingPriority:UILayoutPriorityRequired
+            verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
+        stackHeight = fitting.height;
+    }
+    CGFloat contentHeight = stackHeight + 32.0;
     CGFloat height = MAX(140.0, MIN(ceil(contentHeight), maxHeight));
     CGFloat x = round((bounds.size.width - maxWidth) / 2.0);
     CGFloat availableHeight = bounds.size.height - insets.top - insets.bottom;
