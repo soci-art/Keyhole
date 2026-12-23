@@ -71,7 +71,7 @@ FOUNDATION_EXPORT NSNotificationName const KeyholeProbeDidFinishNotification;
 @property (nonatomic, assign, readonly) NSUInteger rerouteSuccessCount;
 /// connect() calls that fell back to the original connect() after a reroute failure.
 @property (nonatomic, assign, readonly) NSUInteger rerouteFallbackCount;
-/// Candidates that were tried and failed before falling back.
+/// Connect calls for which all candidates and both target shapes failed before falling back.
 @property (nonatomic, assign, readonly) NSUInteger rerouteFailureCount;
 
 @end
