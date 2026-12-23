@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27-xlarge
+    runs-on: xcode-27
     timeout-minutes: 15
     steps:
       - name: Checkout
