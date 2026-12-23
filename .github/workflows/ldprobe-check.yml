@@ -1,0 +1,44 @@
+name: Build upstream LDProbe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Clone upstream ldprobe
+        run: git clone --depth 1 https://github.com/zhosix/ldprobe.git "$RUNNER_TEMP/ldprobe"
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Build LDProbe.app (unsigned)
+        run: |
+          cd "$RUNNER_TEMP/ldprobe"
+          SKIP_CODESIGN=1 OUT="$RUNNER_TEMP/LDProbe-build" bash poc/build.sh
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/LDProbe-build/LDProbe.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          ditto -c -k --sequesterRsrc --keepParent Payload "$RUNNER_TEMP/LDProbe-unsigned.ipa"
+          ls -l "$RUNNER_TEMP/LDProbe-unsigned.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: LDProbe-unsigned-ipa
+          path: ${{ runner.temp }}/LDProbe-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
