@@ -112,7 +112,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         _valueLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         _valueLabel.numberOfLines = 1;
         [_valueLabel setContentCompressionResistancePriority:UILayoutPriorityDefaultLow
-                                                    forAxis:UILayoutConstraintAxisHorizontal];
+                                                     forAxis:UILayoutConstraintAxisHorizontal];
 
         UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[_titleLabel, _valueLabel]];
         stack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -267,10 +267,8 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 @property (nonatomic, strong) UILabel *statusTitleLabel;
 @property (nonatomic, strong) UILabel *statusDetailLabel;
 @property (nonatomic, strong) KHStatusRow *rowDirect;
-@property (nonatomic, strong) KHStatusRow *rowWiFi;
-@property (nonatomic, strong) KHStatusRow *rowHotspot;
+@property (nonatomic, strong) KHStatusRow *rowNetwork;
 @property (nonatomic, strong) KHStatusRow *rowHook;
-@property (nonatomic, strong) KHStatusRow *rowInterfaces;
 @property (nonatomic, strong) UIButton *rerunButton;
 @property (nonatomic, strong) UIButton *logCopyButton;
 @property (nonatomic, strong) UIButton *detailsButton;
@@ -471,17 +469,6 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     masterTitle.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
     masterTitle.textColor = UIColor.whiteColor;
 
-    UILabel *masterHint = [[UILabel alloc] init];
-    masterHint.text = @"默认关闭；打开后启用 connect hook 与探测";
-    masterHint.font = [UIFont systemFontOfSize:11 weight:UIFontWeightRegular];
-    masterHint.textColor = KHTextDim();
-    masterHint.numberOfLines = 1;
-
-    UIStackView *masterLabels = [[UIStackView alloc] initWithArrangedSubviews:@[masterTitle, masterHint]];
-    masterLabels.axis = UILayoutConstraintAxisVertical;
-    masterLabels.alignment = UIStackViewAlignmentLeading;
-    masterLabels.spacing = 1;
-
     self.masterSwitch = [[UISwitch alloc] init];
     self.masterSwitch.translatesAutoresizingMaskIntoConstraints = NO;
     self.masterSwitch.onTintColor = KHAccentGreen();
@@ -496,7 +483,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
                                     forAxis:UILayoutConstraintAxisHorizontal];
 
     UIStackView *masterRow = [[UIStackView alloc] initWithArrangedSubviews:@[
-        masterLabels, masterSpacer, self.masterSwitch
+        masterTitle, masterSpacer, self.masterSwitch
     ]];
     masterRow.axis = UILayoutConstraintAxisHorizontal;
     masterRow.alignment = UIStackViewAlignmentCenter;
@@ -549,15 +536,11 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
     // Probe fields
     self.rowDirect = [[KHStatusRow alloc] initWithTitle:@"直连通道"];
-    self.rowWiFi = [[KHStatusRow alloc] initWithTitle:@"Wi-Fi (en0)"];
-    self.rowHotspot = [[KHStatusRow alloc] initWithTitle:@"个人热点 (bridge)"];
-    self.rowHook = [[KHStatusRow alloc] initWithTitle:@"connect hook"];
-    self.rowInterfaces = [[KHStatusRow alloc] initWithTitle:@"候选接口"];
+    self.rowNetwork = [[KHStatusRow alloc] initWithTitle:@"网络接口"];
+    self.rowHook = [[KHStatusRow alloc] initWithTitle:@"连接接管"];
     [stack addArrangedSubview:self.rowDirect];
-    [stack addArrangedSubview:self.rowWiFi];
-    [stack addArrangedSubview:self.rowHotspot];
+    [stack addArrangedSubview:self.rowNetwork];
     [stack addArrangedSubview:self.rowHook];
-    [stack addArrangedSubview:self.rowInterfaces];
 
     // Actions
     self.rerunButton = [self chromeButtonWithTitle:@"重新探测" color:KHAccentGreen()];
@@ -738,9 +721,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.statusDetailLabel.text = @"总开关默认关闭。打开后才会安装 connect hook 并开始探测。";
     [self.pill setSubtitle:@"已关闭" color:[UIColor colorWithWhite:0.72 alpha:1.0]];
     [self.rowDirect setValue:@"—" color:KHTextDim()];
-    [self.rowWiFi setValue:@"—" color:KHTextDim()];
-    [self.rowHotspot setValue:@"—" color:KHTextDim()];
-    [self.rowInterfaces setValue:@"—" color:KHTextDim()];
+    [self.rowNetwork setValue:@"—" color:KHTextDim()];
     [self.rowHook setValue:@"未启用" color:KHTextDim()];
     self.rerunButton.enabled = NO;
     self.rerunButton.alpha = 0.45;
@@ -756,9 +737,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.statusDetailLabel.text = @"点击“重新探测”检查当前网络能否直连 lockdownd 62078。";
     [self.pill setSubtitle:@"点击打开" color:[UIColor colorWithWhite:0.72 alpha:1.0]];
     [self.rowDirect setValue:@"—" color:KHTextDim()];
-    [self.rowWiFi setValue:@"—" color:KHTextDim()];
-    [self.rowHotspot setValue:@"—" color:KHTextDim()];
-    [self.rowInterfaces setValue:@"—" color:KHTextDim()];
+    [self.rowNetwork setValue:@"—" color:KHTextDim()];
     [self updateHookRow];
     self.rerunButton.enabled = YES;
     self.rerunButton.alpha = 1.0;
@@ -774,9 +753,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.statusDetailLabel.text = @"测试 mapped-IPv6 + lo0 源地址路径，通常 1–3 秒。";
     [self.pill setSubtitle:@"探测中…" color:KHAccentOrange()];
     [self.rowDirect setValue:@"检测中…" color:KHAccentOrange()];
-    [self.rowWiFi setValue:@"…" color:KHTextDim()];
-    [self.rowHotspot setValue:@"…" color:KHTextDim()];
-    [self.rowInterfaces setValue:@"…" color:KHTextDim()];
+    [self.rowNetwork setValue:@"…" color:KHTextDim()];
     [self updateHookRow];
     self.rerunButton.enabled = NO;
     self.rerunButton.alpha = 0.55;
@@ -796,33 +773,32 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
     [self.rowDirect setValue:passed ? @"通过" : @"未通过" color:statusColor];
 
-    BOOL hasWiFi = NO;
-    BOOL hasHotspot = NO;
-    for (NSString *candidate in snapshot.candidates) {
-        if ([candidate hasPrefix:@"en0 "]) hasWiFi = YES;
-        if ([candidate hasPrefix:@"bridge"]) hasHotspot = YES;
+    NSString *networkText = @"无可用接口";
+    UIColor *networkColor = KHTextDim();
+    if (passed) {
+        networkColor = KHAccentGreen();
+        if (snapshot.wifiDirect && snapshot.hotspotBridgeDirect) {
+            networkText = @"Wi-Fi + 热点通过";
+        } else if (snapshot.wifiDirect) {
+            networkText = @"Wi-Fi (en0) 通过";
+        } else if (snapshot.hotspotBridgeDirect) {
+            networkText = @"个人热点 (bridge) 通过";
+        } else {
+            networkText = @"其他接口通过";
+        }
+    } else if (snapshot.candidates.count > 0) {
+        networkColor = KHAccentRed();
+        NSMutableArray<NSString *> *names = [NSMutableArray array];
+        for (NSString *candidate in snapshot.candidates) {
+            NSString *name = [candidate componentsSeparatedByString:@" "].firstObject;
+            if (name.length > 0 && ![names containsObject:name]) {
+                [names addObject:name];
+            }
+        }
+        networkText = [NSString stringWithFormat:@"%@ 未通过", [names componentsJoinedByString:@" / "]];
     }
-    if (snapshot.wifiDirect) {
-        [self.rowWiFi setValue:@"通过" color:KHAccentGreen()];
-    } else if (hasWiFi) {
-        [self.rowWiFi setValue:@"未通过" color:KHAccentRed()];
-    } else {
-        [self.rowWiFi setValue:@"不可用" color:KHTextDim()];
-    }
-    if (snapshot.hotspotBridgeDirect) {
-        [self.rowHotspot setValue:@"通过" color:KHAccentGreen()];
-    } else if (hasHotspot) {
-        [self.rowHotspot setValue:@"未通过" color:KHAccentRed()];
-    } else {
-        [self.rowHotspot setValue:@"不可用" color:KHTextDim()];
-    }
-
+    [self.rowNetwork setValue:networkText color:networkColor];
     [self updateHookRow];
-
-    NSString *interfaces = snapshot.candidates.count > 0
-        ? [snapshot.candidates componentsJoinedByString:@", "]
-        : @"无候选接口";
-    [self.rowInterfaces setValue:interfaces color:[UIColor colorWithWhite:1.0 alpha:0.88]];
 
     self.logView.text = snapshot.log;
     self.logView.contentOffset = CGPointZero;
