@@ -1,0 +1,11 @@
+# 更新日志
+
+中文 | [English](CHANGELOG.en.md)
+
+## 1.0.0 — 2026-12-23
+
+- 首个源码版本（尚未创建 GitHub Release）。
+- `libkeyhole.dylib`：基于 fishhook 的 `connect()` 重定向，接管本机 62078 连接。
+- 与 ldprobe 对齐的探测流程：mapped IPv6 + `IPV6_BOUND_IF=lo0` + 非点对点源地址，并保留未 hook 的 negative control。
+- App 内悬浮界面：可拖动胶囊、通过/未通过面板、详情日志、重新探测、复制日志。
+- 构建脚本、持续集成工作流、IPA 注入脚本与源码契约测试。
