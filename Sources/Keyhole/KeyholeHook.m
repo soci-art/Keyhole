@@ -42,6 +42,7 @@ typedef int (*KHConnectFn)(int, const struct sockaddr *, socklen_t);
 static KHConnectFn g_real_connect = NULL;
 static volatile int g_hook_installed = 0;
 static volatile int g_hook_enabled = 0;
+static volatile int g_preferred_shape = -1;
 
 static uint64_t g_attempts = 0;
 static uint64_t g_successes = 0;
@@ -221,7 +222,8 @@ static int KHConnectViaMapped(
     int originalFD,
     struct in_addr source,
     struct in_addr destination,
-    int originalStatusFlags
+    int originalStatusFlags,
+    const char *interfaceName
 ) {
     bool sourceBound = source.s_addr != 0;
     bool nonBlockingCaller = (originalStatusFlags & O_NONBLOCK) != 0;
@@ -237,12 +239,12 @@ static int KHConnectViaMapped(
         goto fail;
     }
 
-    unsigned int lo0 = if_nametoindex("lo0");
-    if (lo0 == 0) {
+    unsigned int ifIndex = interfaceName != NULL ? if_nametoindex(interfaceName) : 0;
+    if (ifIndex == 0) {
         errno = ENODEV;
         goto fail;
     }
-    if (setsockopt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, &lo0, sizeof(lo0)) != 0) {
+    if (setsockopt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, &ifIndex, sizeof(ifIndex)) != 0) {
         goto fail;
     }
 
@@ -426,29 +428,62 @@ static int KHConnectHook(int fd, const struct sockaddr *address, socklen_t lengt
     struct in_addr any;
     memset(&any, 0, sizeof(any));
 
-    for (int i = 0; i < count; i++) {
-        // Shape B from ldprobe: destination ::ffff:0.0.0.0, source bound to if-IP.
-        int result = KHConnectViaMapped(fd, candidates[i].address, any, originalStatusFlags);
-        if (result == 0) {
-            __atomic_fetch_add(&g_successes, 1, __ATOMIC_RELAXED);
-            return 0;
+    int preferred = KHGetPreferredConnectShape();
+    int order[5] = {0, 1, 2, 3, 4};
+    if (preferred >= 0 && preferred < 5) {
+        int idx = 1;
+        order[0] = preferred;
+        for (int s = 0; s < 5; s++) {
+            if (s != preferred) {
+                order[idx++] = s;
+            }
         }
-        if (result == 1) {
-            __atomic_fetch_add(&g_successes, 1, __ATOMIC_RELAXED);
-            errno = EINPROGRESS;
-            return -1;
-        }
+    }
 
-        // Shape A from ldprobe: destination ::ffff:<if-IP>, no source bind.
-        result = KHConnectViaMapped(fd, any, candidates[i].address, originalStatusFlags);
-        if (result == 0) {
-            __atomic_fetch_add(&g_successes, 1, __ATOMIC_RELAXED);
-            return 0;
-        }
-        if (result == 1) {
-            __atomic_fetch_add(&g_successes, 1, __ATOMIC_RELAXED);
-            errno = EINPROGRESS;
-            return -1;
+    for (int i = 0; i < count; i++) {
+        for (int k = 0; k < 5; k++) {
+            int shape = order[k];
+            struct in_addr source = any;
+            struct in_addr target = any;
+            const char *iface = "lo0";
+            switch (shape) {
+                case 0: // lo0 + source + ::ffff:0.0.0.0
+                    source = candidates[i].address;
+                    target = any;
+                    iface = "lo0";
+                    break;
+                case 1: // lo0 + ::ffff:<if-IP> (no source bind)
+                    source = any;
+                    target = candidates[i].address;
+                    iface = "lo0";
+                    break;
+                case 2: // <if> + source + ::ffff:<if-IP>
+                    source = candidates[i].address;
+                    target = candidates[i].address;
+                    iface = candidates[i].name;
+                    break;
+                case 3: // <if> + ::ffff:<if-IP> (no source bind)
+                    source = any;
+                    target = candidates[i].address;
+                    iface = candidates[i].name;
+                    break;
+                default: // 4: <if> + source + ::ffff:0.0.0.0
+                    source = candidates[i].address;
+                    target = any;
+                    iface = candidates[i].name;
+                    break;
+            }
+
+            int result = KHConnectViaMapped(fd, source, target, originalStatusFlags, iface);
+            if (result == 0) {
+                __atomic_fetch_add(&g_successes, 1, __ATOMIC_RELAXED);
+                return 0;
+            }
+            if (result == 1) {
+                __atomic_fetch_add(&g_successes, 1, __ATOMIC_RELAXED);
+                errno = EINPROGRESS;
+                return -1;
+            }
         }
     }
 
@@ -499,6 +534,17 @@ void KHSetConnectHookEnabled(bool enabled) {
 
 bool KHIsConnectHookEnabled(void) {
     return __atomic_load_n(&g_hook_enabled, __ATOMIC_ACQUIRE) != 0;
+}
+
+void KHSetPreferredConnectShape(int shape) {
+    if (shape < -1 || shape > 4) {
+        shape = -1;
+    }
+    __atomic_store_n(&g_preferred_shape, shape, __ATOMIC_RELEASE);
+}
+
+int KHGetPreferredConnectShape(void) {
+    return __atomic_load_n(&g_preferred_shape, __ATOMIC_ACQUIRE);
 }
 
 uint64_t KHHookAttemptCount(void) {

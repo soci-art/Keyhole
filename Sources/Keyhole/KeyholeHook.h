@@ -20,6 +20,15 @@ bool KHIsConnectHookInstalled(void);
 void KHSetConnectHookEnabled(bool enabled);
 bool KHIsConnectHookEnabled(void);
 
+/// Shape that the probe found working, so the hook tries it first.
+/// 0 = lo0 + source + ::ffff:0.0.0.0
+/// 1 = lo0 + ::ffff:<if-IP> (no source bind)
+/// 2 = <if> + source + destination ::ffff:<if-IP>
+/// 3 = <if> + destination ::ffff:<if-IP> (no source bind)
+/// 4 = <if> + source + destination ::ffff:0.0.0.0
+void KHSetPreferredConnectShape(int shape);
+int KHGetPreferredConnectShape(void);
+
 /// Always calls the original libc connect(), never the hook. Used by the probe
 /// so negative controls cannot be affected by an installed hook.
 int KHRealConnect(int fd, const struct sockaddr *address, socklen_t length);
