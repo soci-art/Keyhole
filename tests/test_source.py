@@ -62,7 +62,7 @@ check("probe stores last log in Caches", "NSCachesDirectory" in PROBE and "last-
 check("probe does not use hook for negative control", "sandbox port 62078 negative control" in PROBE)
 
 # --- Manager ---
-check("manager installs hook on demand", "KHInstallConnectHook()" in MANAGER and "setEnabled:" in MANAGER)
+check("manager installs hook on demand", "KHInstallConnectHook()" in MANAGER and "setMasterEnabled:" in MANAGER)
 check("manager master switch defaults to persisted bool (default NO)", "boolForKey:KeyholeEnabledDefaultsKey" in MANAGER and "KeyholeEnabledDefaultsKey = @\"com.sociart.keyhole.enabled\"" in MANAGER)
 check("manager skips app extensions", '"appex"' in MANAGER)
 check("manager runs probe off main queue", "dispatch_async(self.probeQueue" in MANAGER)

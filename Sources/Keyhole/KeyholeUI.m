@@ -837,7 +837,7 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
 - (void)handleMasterSwitch {
     BOOL wanted = self.masterSwitch.isOn;
-    BOOL actual = [[Keyhole shared] setEnabled:wanted];
+    BOOL actual = [[Keyhole shared] setMasterEnabled:wanted];
     if (actual != wanted) {
         [self.masterSwitch setOn:actual animated:YES];
     }

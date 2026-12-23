@@ -132,7 +132,7 @@ typedef void (^KHProbeCompletion)(KeyholeProbeSnapshot *snapshot);
     });
 }
 
-- (BOOL)setEnabled:(BOOL)enabled {
+- (BOOL)setMasterEnabled:(BOOL)enabled {
     if (enabled) {
         if (!self.hookInstalled) {
             self.hookInstalled = KHInstallConnectHook();

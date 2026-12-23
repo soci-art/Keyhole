@@ -53,7 +53,7 @@ FOUNDATION_EXPORT NSNotificationName const KeyholeProbeDidFinishNotification;
 
 @property (class, nonatomic, readonly) Keyhole *shared;
 
-@property (atomic, assign, readonly) BOOL enabled;
+@property (atomic, assign, readonly, getter=isEnabled) BOOL enabled;
 @property (atomic, assign, readonly) BOOL hookInstalled;
 @property (atomic, assign, readonly) BOOL probing;
 @property (atomic, strong, readonly, nullable) KeyholeProbeSnapshot *snapshot;
@@ -65,7 +65,7 @@ FOUNDATION_EXPORT NSNotificationName const KeyholeProbeDidFinishNotification;
 /// Master switch. Enabling installs/activates the connect hook and runs a probe;
 /// disabling stops all rerouting and probing. Returns the resulting state.
 /// The default is NO and is persisted in NSUserDefaults.
-- (BOOL)setEnabled:(BOOL)enabled;
+- (BOOL)setMasterEnabled:(BOOL)enabled;
 
 /// Runs the lockdownd probe on a background queue. Completion runs on the main queue.
 - (void)runProbeWithCompletion:(nullable void (^)(KeyholeProbeSnapshot *snapshot))completion;
