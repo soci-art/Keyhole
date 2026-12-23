@@ -4,7 +4,7 @@ English | [中文](TESTING.md)
 
 ## Current status
 
-- Source contract tests: `python3 tests/test_source.py` passes (55/55).
+- Source contract tests: `python3 tests/test_source.py` passes (56/56).
 - Build: performed by the GitHub Actions `Build Keyhole` workflow on macOS with the iphoneos SDK. If CI fails, fix compilation first.
 - **Physical-device behavior has not been verified yet.** Keyhole was generated in an iOS environment without a compiler. The hook and probe follow upstream ldprobe closely, but must be confirmed on a device. Each item below has a result box to fill in.
 
