@@ -59,7 +59,7 @@ typedef struct {
 static int KHCallRealConnect(int fd, const struct sockaddr *address, socklen_t length) {
     KHConnectFn fn = __atomic_load_n(&g_real_connect, __ATOMIC_ACQUIRE);
     if (fn == NULL) {
-        fn = (KHConnectFn)(void *)dlsym(RTLD_NEXT, "connect");
+        fn = (KHConnectFn)(void *)dlsym(RTLD_DEFAULT, "connect");
     }
     if (fn == NULL) {
         errno = ENOSYS;
@@ -458,7 +458,7 @@ static int KHConnectHook(int fd, const struct sockaddr *address, socklen_t lengt
 static void KHInstallConnectHookOnce(void) {
     // Resolve the original before rebinding. If this fails, rebind_symbols is
     // never called and every connect() stays untouched.
-    KHConnectFn original = (KHConnectFn)(void *)dlsym(RTLD_NEXT, "connect");
+    KHConnectFn original = (KHConnectFn)(void *)dlsym(RTLD_DEFAULT, "connect");
     if (original == NULL) {
         g_install_result = 0;
         return;

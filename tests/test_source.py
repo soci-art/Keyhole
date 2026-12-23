@@ -42,7 +42,7 @@ check("hook restores original flags", "originalStatusFlags" in HOOK and "fcntl(f
 check("hook only intercepts non-P2P candidates", '"pdp"' in HOOK and '"utun"' in HOOK and "IFF_POINTOPOINT" in HOOK)
 check("hook falls back to real connect", "KHCallRealConnect(fd, address, length)" in HOOK)
 check("hook uses fishhook rebind_symbols", "rebind_symbols(rebindings, 1)" in HOOK and '"connect"' in HOOK)
-check("hook has recursion-safe real connect", "dlsym(RTLD_NEXT, \"connect\")" in HOOK)
+check("hook has recursion-safe real connect", "dlsym(RTLD_DEFAULT, \"connect\")" in HOOK)
 
 # --- Probe: must mirror ldprobe's positives and not be fooled by the hook ---
 check("probe sends QueryType", "QueryType" in PROBE)

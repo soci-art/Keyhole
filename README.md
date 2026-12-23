@@ -53,7 +53,7 @@ build/Keyhole/libkeyhole.dylib.sha256
 ```
 
 可选环境变量：`OUT`、`CONFIG=Debug`、`MIN_IOS=15.0`、`CODESIGN_IDENTITY`。
-GitHub Actions 会在每次 push / PR 时自动编译并上传 `Keyhole-dylib` artifact（见 `.github/workflows/build.yml`）。
+GitHub Actions 工作流只在手动触发（`workflow_dispatch`）时编译并上传 `Keyhole-dylib` artifact，不会在每次提交时自动运行（见 `.github/workflows/build.yml`）。
 
 ## 使用（注入）
 
@@ -80,7 +80,7 @@ GitHub Actions 会在每次 push / PR 时自动编译并上传 `Keyhole-dylib` a
 脚本注入（macOS，需要 `insert_dylib`、`codesign`）：
 
 ```bash
-./scripts/inject.sh --ipa input.ipa --dylib build/Keyhole/libkeyhole.dylib \
+bash scripts/inject.sh --ipa input.ipa --dylib build/Keyhole/libkeyhole.dylib \
   --out Keyhole-injected.ipa --identity "Apple Development: Your Name (XXXXXXXXXX)"
 ```
 

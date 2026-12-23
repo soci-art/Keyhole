@@ -29,7 +29,7 @@ Option A: Sideloadly, ESign or Feather
 Option B: `scripts/inject.sh` (requires macOS and `insert_dylib`)
 
 ```bash
-./scripts/inject.sh --ipa input.ipa --dylib build/Keyhole/libkeyhole.dylib \
+bash scripts/inject.sh --ipa input.ipa --dylib build/Keyhole/libkeyhole.dylib \
   --out Keyhole-unsigned.ipa
 # Import into Sideloadly/ESign/Feather for signing, or pass --identity to sign directly.
 ```

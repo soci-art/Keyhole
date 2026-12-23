@@ -53,7 +53,7 @@ build/Keyhole/libkeyhole.dylib.sha256
 ```
 
 Optional environment variables: `OUT`, `CONFIG=Debug`, `MIN_IOS=15.0`, `CODESIGN_IDENTITY`.
-GitHub Actions builds the dylib on every push and pull request and uploads the `Keyhole-dylib` artifact (see `.github/workflows/build.yml`).
+The GitHub Actions workflow runs only on manual dispatch (`workflow_dispatch`) and uploads the `Keyhole-dylib` artifact; it does not run on every commit (see `.github/workflows/build.yml`).
 
 ## Usage (injection)
 
@@ -80,7 +80,7 @@ Panel fields:
 Scripted injection on macOS (requires `insert_dylib` and `codesign`):
 
 ```bash
-./scripts/inject.sh --ipa input.ipa --dylib build/Keyhole/libkeyhole.dylib \
+bash scripts/inject.sh --ipa input.ipa --dylib build/Keyhole/libkeyhole.dylib \
   --out Keyhole-injected.ipa --identity "Apple Development: Your Name (XXXXXXXXXX)"
 ```
 

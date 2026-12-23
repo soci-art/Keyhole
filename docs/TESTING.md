@@ -29,7 +29,7 @@ CI 产物在 GitHub Actions 的 `Build Keyhole` run → Artifacts → `Keyhole-d
 方式 B：`scripts/inject.sh`（需要 macOS、`insert_dylib`）
 
 ```bash
-./scripts/inject.sh --ipa input.ipa --dylib build/Keyhole/libkeyhole.dylib \
+bash scripts/inject.sh --ipa input.ipa --dylib build/Keyhole/libkeyhole.dylib \
   --out Keyhole-unsigned.ipa
 # 导入 Sideloadly/ESign/Feather 签名，或加 --identity 直接签
 ```

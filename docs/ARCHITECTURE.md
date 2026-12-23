@@ -89,7 +89,7 @@ dylib constructor
 4. 跑一条 loopback 源诊断和一条 `127.0.0.1:62078` negative control。
 5. 输出上游兼容的 `SUMMARY directReachable=... wifiDirect=... hotspotBridgeDirect=... otherDirect=... nonP2P=... cellularP2P=... tunnels=...`。
 
-所有 `connect` 都通过 `KHRealConnect()`，它调用 fishhook 保存的原始函数（或 `dlsym(RTLD_NEXT, "connect")`）。因此即使 Hook 已安装，negative control 也不会被 Keyhole 自己改写，探测结果可信。
+所有 `connect` 都通过 `KHRealConnect()`，它调用 fishhook 保存的原始函数（或 `dlsym(RTLD_DEFAULT, "connect")`）。因此即使 Hook 已安装，negative control 也不会被 Keyhole 自己改写，探测结果可信。
 
 日志写入 `Library/Caches/Keyhole/last-probe.txt`，同时显示在面板“查看详情”中。
 

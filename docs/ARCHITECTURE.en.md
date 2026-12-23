@@ -89,7 +89,7 @@ Note: `dup2` replaces the file description behind the descriptor. It does not mi
 4. Run one loopback-source diagnostic and one `127.0.0.1:62078` negative control.
 5. Emit the upstream-compatible summary: `SUMMARY directReachable=... wifiDirect=... hotspotBridgeDirect=... otherDirect=... nonP2P=... cellularP2P=... tunnels=...`.
 
-All connects call `KHRealConnect()`, which invokes the original function saved by fishhook (or `dlsym(RTLD_NEXT, "connect")`). Even with the hook installed, the negative control cannot be rewritten by Keyhole, so the probe result is trustworthy.
+All connects call `KHRealConnect()`, which invokes the original function saved by fishhook (or `dlsym(RTLD_DEFAULT, "connect")`). Even with the hook installed, the negative control cannot be rewritten by Keyhole, so the probe result is trustworthy.
 
 The log is written to `Library/Caches/Keyhole/last-probe.txt` and shown under "View details" in the panel.
 
