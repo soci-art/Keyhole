@@ -9,6 +9,7 @@
 #import <netinet/in.h>
 #import <netinet/tcp.h>
 #import <poll.h>
+#import <pthread.h>
 #import <string.h>
 #import <sys/socket.h>
 #import <sys/time.h>
@@ -27,10 +28,14 @@
 // This matches ldprobe's "LD map 0.0.0.0 <- src <if> lo0" attempt. The kernel
 // then routes the peer through the interface address instead of the loopback
 // address that lockdownd's iOS 26.4+ source check rejects.
+//
+// Keyhole also tries ldprobe's other accepted shape, "LD map <if>IP <- no src
+// lo0", because the probe accepts either and the UI must not report a pass
+// that the hook cannot reproduce.
 
 #define KH_LOCKDOWN_PORT 62078
-#define KH_CONNECT_TIMEOUT_MS 1500
-#define KH_MAX_CANDIDATES 8
+#define KH_CONNECT_TIMEOUT_MS 1200
+#define KH_MAX_CANDIDATES 3
 
 typedef int (*KHConnectFn)(int, const struct sockaddr *, socklen_t);
 
@@ -41,6 +46,9 @@ static uint64_t g_attempts = 0;
 static uint64_t g_successes = 0;
 static uint64_t g_fallbacks = 0;
 static uint64_t g_reroute_failures = 0;
+
+static pthread_once_t g_install_once = PTHREAD_ONCE_INIT;
+static int g_install_result = 0;
 
 typedef struct {
     char name[IFNAMSIZ];
@@ -187,7 +195,9 @@ static void KHCopyTimevalOption(int from, int to, int option) {
 }
 
 /// Copies options an app may have set before connect(), so replacing the
-/// descriptor with dup2() does not silently drop expected socket behaviour.
+/// descriptor with dup2() does not drop its timeout/keepalive/no-sigpipe
+/// preferences. (kqueue registrations and dup() aliases of the old fd are not
+/// preserved by dup2; see docs/ARCHITECTURE.md.)
 static void KHCopySocketOptions(int from, int to) {
     KHCopyIntOption(from, to, SOL_SOCKET, SO_NOSIGPIPE);
     KHCopyIntOption(from, to, SOL_SOCKET, SO_KEEPALIVE);
@@ -201,23 +211,25 @@ static void KHCopySocketOptions(int from, int to) {
     KHCopyIntOption(from, to, IPPROTO_TCP, TCP_KEEPCNT);
 }
 
-/// Attempts to produce a connected replacement socket for originalFD and, on
-/// success, installs it over originalFD with dup2(). The original descriptor
-/// is not modified on failure, so the caller can safely fall back.
-static int KHConnectViaMapped(int originalFD, const struct in_addr *source) {
-    int originalStatusFlags = fcntl(originalFD, F_GETFL, 0);
-    if (originalStatusFlags < 0) {
-        return -1;
-    }
+/// Returns:
+///   0  connected now; originalFD now refers to the replacement socket
+///   1  non-blocking connect is in progress; originalFD now refers to the
+///      replacement socket and the caller must return -1/errno=EINPROGRESS
+///  -1  not replaced; originalFD is untouched and errno describes the failure
+static int KHConnectViaMapped(
+    int originalFD,
+    struct in_addr source,
+    struct in_addr destination,
+    int originalStatusFlags
+) {
+    bool sourceBound = source.s_addr != 0;
+    bool nonBlockingCaller = (originalStatusFlags & O_NONBLOCK) != 0;
     int originalDescriptorFlags = fcntl(originalFD, F_GETFD, 0);
 
     int fd = socket(AF_INET6, SOCK_STREAM, 0);
     if (fd < 0) {
         return -1;
     }
-
-    int noSigPipe = 1;
-    (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe));
 
     int v6Only = 0;
     if (setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &v6Only, sizeof(v6Only)) != 0) {
@@ -235,24 +247,24 @@ static int KHConnectViaMapped(int originalFD, const struct in_addr *source) {
 
     KHCopySocketOptions(originalFD, fd);
 
-    struct sockaddr_in6 sourceAddress;
-    memset(&sourceAddress, 0, sizeof(sourceAddress));
-    sourceAddress.sin6_len = (uint8_t)sizeof(sourceAddress);
-    sourceAddress.sin6_family = AF_INET6;
-    sourceAddress.sin6_port = 0;
-    sourceAddress.sin6_addr = KHMapIPv4(*source);
-    if (bind(fd, (const struct sockaddr *)&sourceAddress, sizeof(sourceAddress)) != 0) {
-        goto fail;
+    if (sourceBound) {
+        struct sockaddr_in6 sourceAddress;
+        memset(&sourceAddress, 0, sizeof(sourceAddress));
+        sourceAddress.sin6_len = (uint8_t)sizeof(sourceAddress);
+        sourceAddress.sin6_family = AF_INET6;
+        sourceAddress.sin6_port = 0;
+        sourceAddress.sin6_addr = KHMapIPv4(source);
+        if (bind(fd, (const struct sockaddr *)&sourceAddress, sizeof(sourceAddress)) != 0) {
+            goto fail;
+        }
     }
 
-    struct in_addr any;
-    memset(&any, 0, sizeof(any));
-    struct sockaddr_in6 destination;
-    memset(&destination, 0, sizeof(destination));
-    destination.sin6_len = (uint8_t)sizeof(destination);
-    destination.sin6_family = AF_INET6;
-    destination.sin6_port = htons(KH_LOCKDOWN_PORT);
-    destination.sin6_addr = KHMapIPv4(any);
+    struct sockaddr_in6 target;
+    memset(&target, 0, sizeof(target));
+    target.sin6_len = (uint8_t)sizeof(target);
+    target.sin6_family = AF_INET6;
+    target.sin6_port = htons(KH_LOCKDOWN_PORT);
+    target.sin6_addr = KHMapIPv4(destination);
 
     int currentFlags = fcntl(fd, F_GETFL, 0);
     if (currentFlags < 0) {
@@ -262,11 +274,31 @@ static int KHConnectViaMapped(int originalFD, const struct in_addr *source) {
         goto fail;
     }
 
-    int rc = KHCallRealConnect(fd, (const struct sockaddr *)&destination, sizeof(destination));
+    int rc = KHCallRealConnect(fd, (const struct sockaddr *)&target, sizeof(target));
     if (rc != 0) {
-        if (errno != EINPROGRESS && errno != EWOULDBLOCK) {
+        int connectError = errno;
+        if (connectError != EINPROGRESS && connectError != EWOULDBLOCK) {
+            errno = connectError;
             goto fail;
         }
+
+        if (nonBlockingCaller) {
+            // Preserve non-blocking connect semantics: install the connecting
+            // socket over the original fd and report EINPROGRESS so the caller
+            // can wait with poll/select and inspect SO_ERROR itself.
+            if (fcntl(fd, F_SETFL, originalStatusFlags) != 0) {
+                goto fail;
+            }
+            if (dup2(fd, originalFD) < 0) {
+                goto fail;
+            }
+            if (originalDescriptorFlags >= 0 && (originalDescriptorFlags & FD_CLOEXEC) != 0) {
+                (void)fcntl(originalFD, F_SETFD, FD_CLOEXEC);
+            }
+            close(fd);
+            return 1;
+        }
+
         struct pollfd descriptor;
         descriptor.fd = fd;
         descriptor.events = POLLOUT;
@@ -300,8 +332,7 @@ static int KHConnectViaMapped(int originalFD, const struct in_addr *source) {
     if (dup2(fd, originalFD) < 0) {
         goto fail;
     }
-    if (originalDescriptorFlags >= 0 &&
-        (originalDescriptorFlags & FD_CLOEXEC) != 0) {
+    if (originalDescriptorFlags >= 0 && (originalDescriptorFlags & FD_CLOEXEC) != 0) {
         (void)fcntl(originalFD, F_SETFD, FD_CLOEXEC);
     }
 
@@ -314,6 +345,40 @@ fail: {
     errno = savedErrno;
     return -1;
 }
+}
+
+/// Returns true when the caller already bound a non-wildcard local address,
+/// is listening, or is already connected. Such sockets must go straight to the
+/// real connect so EISCONN/EINVAL and existing bindings are preserved.
+static bool KHSocketHasExistingBinding(int fd) {
+    struct sockaddr_storage peer;
+    socklen_t peerLength = (socklen_t)sizeof(peer);
+    if (getpeername(fd, (struct sockaddr *)&peer, &peerLength) == 0) {
+        return true;
+    }
+
+    int accepting = 0;
+    socklen_t acceptingLength = (socklen_t)sizeof(accepting);
+    if (getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &accepting, &acceptingLength) == 0 &&
+        accepting != 0) {
+        return true;
+    }
+
+    struct sockaddr_storage local;
+    socklen_t localLength = (socklen_t)sizeof(local);
+    if (getsockname(fd, (struct sockaddr *)&local, &localLength) == 0) {
+        if (local.ss_family == AF_INET) {
+            struct sockaddr_in sin;
+            memset(&sin, 0, sizeof(sin));
+            memcpy(&sin, &local, sizeof(sin));
+            if (sin.sin_addr.s_addr != htonl(INADDR_ANY) || sin.sin_port != 0) {
+                return true;
+            }
+        } else if (local.ss_family == AF_INET6) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static int KHConnectHook(int fd, const struct sockaddr *address, socklen_t length) {
@@ -341,14 +406,45 @@ static int KHConnectHook(int fd, const struct sockaddr *address, socklen_t lengt
         return KHCallRealConnect(fd, address, length);
     }
 
+    if (KHSocketHasExistingBinding(fd)) {
+        return KHCallRealConnect(fd, address, length);
+    }
+
+    int originalStatusFlags = fcntl(fd, F_GETFL, 0);
+    if (originalStatusFlags < 0) {
+        return KHCallRealConnect(fd, address, length);
+    }
+
     __atomic_fetch_add(&g_attempts, 1, __ATOMIC_RELAXED);
 
     KHCandidate candidates[KH_MAX_CANDIDATES];
     int count = KHCollectCandidates(candidates, KH_MAX_CANDIDATES);
+    struct in_addr any;
+    memset(&any, 0, sizeof(any));
+
     for (int i = 0; i < count; i++) {
-        if (KHConnectViaMapped(fd, &candidates[i].address) == 0) {
+        // Shape B from ldprobe: destination ::ffff:0.0.0.0, source bound to if-IP.
+        int result = KHConnectViaMapped(fd, candidates[i].address, any, originalStatusFlags);
+        if (result == 0) {
             __atomic_fetch_add(&g_successes, 1, __ATOMIC_RELAXED);
             return 0;
+        }
+        if (result == 1) {
+            __atomic_fetch_add(&g_successes, 1, __ATOMIC_RELAXED);
+            errno = EINPROGRESS;
+            return -1;
+        }
+
+        // Shape A from ldprobe: destination ::ffff:<if-IP>, no source bind.
+        result = KHConnectViaMapped(fd, any, candidates[i].address, originalStatusFlags);
+        if (result == 0) {
+            __atomic_fetch_add(&g_successes, 1, __ATOMIC_RELAXED);
+            return 0;
+        }
+        if (result == 1) {
+            __atomic_fetch_add(&g_successes, 1, __ATOMIC_RELAXED);
+            errno = EINPROGRESS;
+            return -1;
         }
     }
 
@@ -359,27 +455,34 @@ static int KHConnectHook(int fd, const struct sockaddr *address, socklen_t lengt
     return KHCallRealConnect(fd, address, length);
 }
 
-bool KHInstallConnectHook(void) {
-    if (__atomic_load_n(&g_hook_installed, __ATOMIC_ACQUIRE)) {
-        return true;
+static void KHInstallConnectHookOnce(void) {
+    // Resolve the original before rebinding. If this fails, rebind_symbols is
+    // never called and every connect() stays untouched.
+    KHConnectFn original = (KHConnectFn)(void *)dlsym(RTLD_NEXT, "connect");
+    if (original == NULL) {
+        g_install_result = 0;
+        return;
     }
+    g_real_connect = original;
 
     struct rebinding rebindings[] = {
         {"connect", (void *)KHConnectHook, (void **)&g_real_connect},
     };
     if (rebind_symbols(rebindings, 1) != 0) {
-        return false;
-    }
-
-    if (g_real_connect == NULL) {
-        g_real_connect = (KHConnectFn)(void *)dlsym(RTLD_NEXT, "connect");
+        g_install_result = 0;
+        return;
     }
     if (g_real_connect == NULL) {
-        return false;
+        g_real_connect = original;
     }
 
     __atomic_store_n(&g_hook_installed, 1, __ATOMIC_RELEASE);
-    return true;
+    g_install_result = 1;
+}
+
+bool KHInstallConnectHook(void) {
+    pthread_once(&g_install_once, KHInstallConnectHookOnce);
+    return g_install_result != 0;
 }
 
 bool KHIsConnectHookInstalled(void) {
