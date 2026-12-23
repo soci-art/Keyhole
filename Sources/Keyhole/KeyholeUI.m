@@ -381,6 +381,26 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     if ([self.view isKindOfClass:KHOverlayRootView.class]) {
         ((KHOverlayRootView *)self.view).panelView = self.panel;
     }
+    self.panel.translatesAutoresizingMaskIntoConstraints = NO;
+    NSLayoutConstraint *preferredWidth =
+        [self.panel.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-24];
+    preferredWidth.priority = UILayoutPriorityDefaultHigh;
+    NSLayoutConstraint *topLimit =
+        [self.panel.topAnchor constraintGreaterThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:12];
+    topLimit.priority = 999;
+    NSLayoutConstraint *bottomLimit =
+        [self.panel.bottomAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-12];
+    bottomLimit.priority = 999;
+    [NSLayoutConstraint activateConstraints:@[
+        [self.panel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [self.panel.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [self.panel.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:12],
+        [self.panel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-12],
+        [self.panel.widthAnchor constraintLessThanOrEqualToConstant:360],
+        preferredWidth,
+        topLimit,
+        bottomLimit,
+    ]];
 
     UIVisualEffectView *blur = [[UIVisualEffectView alloc]
         initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark]];
@@ -393,34 +413,21 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
         [blur.bottomAnchor constraintEqualToAnchor:self.panel.bottomAnchor],
     ]];
 
-    UIScrollView *scrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
-    scrollView.translatesAutoresizingMaskIntoConstraints = NO;
-    scrollView.backgroundColor = UIColor.clearColor;
-    scrollView.showsVerticalScrollIndicator = YES;
-    scrollView.alwaysBounceVertical = NO;
-    scrollView.delaysContentTouches = NO;
-    scrollView.directionalLockEnabled = YES;
-    [blur.contentView addSubview:scrollView];
-    [NSLayoutConstraint activateConstraints:@[
-        [scrollView.leadingAnchor constraintEqualToAnchor:blur.contentView.leadingAnchor],
-        [scrollView.trailingAnchor constraintEqualToAnchor:blur.contentView.trailingAnchor],
-        [scrollView.topAnchor constraintEqualToAnchor:blur.contentView.topAnchor],
-        [scrollView.bottomAnchor constraintEqualToAnchor:blur.contentView.bottomAnchor],
-    ]];
-
+    // Keep the panel content in a plain Auto Layout stack. An earlier
+    // UIScrollView-based implementation caused a UIScrollView -> safe-area ->
+    // traitCollection -> layout loop on iOS 27 (watchdog 0x8BADF00D).
     UIStackView *stack = [[UIStackView alloc] init];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.axis = UILayoutConstraintAxisVertical;
     stack.alignment = UIStackViewAlignmentFill;
     stack.spacing = 10;
     self.contentStack = stack;
-    [scrollView addSubview:stack];
+    [blur.contentView addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
-        [stack.leadingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.leadingAnchor constant:18],
-        [stack.trailingAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.trailingAnchor constant:-18],
-        [stack.topAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.topAnchor constant:16],
-        [stack.bottomAnchor constraintEqualToAnchor:scrollView.contentLayoutGuide.bottomAnchor constant:-16],
-        [stack.widthAnchor constraintEqualToAnchor:scrollView.frameLayoutGuide.widthAnchor constant:-36],
+        [stack.leadingAnchor constraintEqualToAnchor:blur.contentView.leadingAnchor constant:18],
+        [stack.trailingAnchor constraintEqualToAnchor:blur.contentView.trailingAnchor constant:-18],
+        [stack.topAnchor constraintEqualToAnchor:blur.contentView.topAnchor constant:16],
+        [stack.bottomAnchor constraintEqualToAnchor:blur.contentView.bottomAnchor constant:-16],
     ]];
 
     // Header
@@ -644,44 +651,9 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    [self layoutPanelIfNeeded];
     if (!self.draggingPill) {
         [self layoutPill];
     }
-}
-
-- (void)layoutPanelIfNeeded {
-    if (self.panel.hidden) {
-        return;
-    }
-    CGRect bounds = self.view.bounds;
-    UIEdgeInsets insets = [self safeInsets];
-    CGFloat maxWidth = MIN(360.0, bounds.size.width - 24.0);
-    CGFloat maxHeight = bounds.size.height - insets.top - insets.bottom - 24.0;
-    if (maxWidth <= 0.0 || maxHeight <= 0.0) {
-        return;
-    }
-
-    // Force a real width first so the scroll view's content guide resolves the
-    // stack width; then read the stack's laid-out height. UIScrollView itself
-    // has no intrinsic height, so fitting the panel directly would yield 0.
-    self.panel.frame = CGRectMake(0, 0, maxWidth, 100.0);
-    [self.panel layoutIfNeeded];
-    [self.contentStack layoutIfNeeded];
-    CGFloat stackHeight = CGRectGetHeight(self.contentStack.frame);
-    if (stackHeight <= 1.0) {
-        CGSize fitting = [self.contentStack
-            systemLayoutSizeFittingSize:CGSizeMake(MAX(1.0, maxWidth - 36.0), UILayoutFittingCompressedSize.height)
-            withHorizontalFittingPriority:UILayoutPriorityRequired
-            verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
-        stackHeight = fitting.height;
-    }
-    CGFloat contentHeight = stackHeight + 32.0;
-    CGFloat height = MAX(140.0, MIN(ceil(contentHeight), maxHeight));
-    CGFloat x = round((bounds.size.width - maxWidth) / 2.0);
-    CGFloat availableHeight = bounds.size.height - insets.top - insets.bottom;
-    CGFloat y = round(insets.top + (availableHeight - height) / 2.0);
-    self.panel.frame = CGRectMake(x, y, maxWidth, height);
 }
 
 - (void)layoutPill {

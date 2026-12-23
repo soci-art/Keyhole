@@ -86,6 +86,7 @@ check("overlay publishes window before making it visible (no re-entrant attach r
 check("UI observes probe notifications", "KeyholeProbeDidStartNotification" in UI and "KeyholeProbeDidFinishNotification" in UI)
 check("UI re-runs probe when opening stale panel", "age > 10.0" in UI)
 check("UI includes hook redirect counter", "rerouteAttemptCount" in UI)
+check("panel avoids UIScrollView safe-area layout loop", "UIScrollView *scrollView" not in UI and "layoutPanelIfNeeded" not in UI)
 check("UI has no hard-coded LAN address", not re.search(r"192\.168\.\d+\.\d+|172\.20\.10\.", UI))
 
 # --- Build / packaging ---
