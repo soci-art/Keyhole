@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -24,7 +24,7 @@ jobs:
         run: python3 tests/test_source.py
 
       - name: Build libkeyhole.dylib
-        run: ./build.sh
+        run: bash build.sh
 
       - name: Inspect dylib
         run: |
