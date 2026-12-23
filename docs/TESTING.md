@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-- 源码静态检查：`python3 tests/test_source.py` 通过（57/57）。
+- 源码静态检查：`python3 tests/test_source.py` 通过（59/59）。
 - 编译：由 GitHub Actions `Build Keyhole` 在 macOS + iphoneos SDK 上完成；本文件随仓库更新，若 CI 失败先修编译。
 - **真机功能尚未验证**：Keyhole 运行在无编译器的 iOS 环境中，Hook 与探测逻辑按上游 ldprobe 逐行对照实现，但必须由真机测试确认。下面每项都留了结果空格，测完可回填。
 

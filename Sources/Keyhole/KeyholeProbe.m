@@ -235,7 +235,7 @@ static BOOL KHProbeAttempt(
     uint16_t port,
     KHProbeSocketKind kind,
     NSString * _Nullable sourceBind,
-    BOOL bindLo0,
+    NSString * _Nullable bindInterface,
     NSData *payload,
     NSString *expect,
     int connectTimeoutMs,
@@ -260,14 +260,14 @@ static BOOL KHProbeAttempt(
             (void)setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &v6Only, sizeof(v6Only));
         }
 
-        if (bindLo0) {
-            unsigned int index = if_nametoindex("lo0");
+        if (bindInterface.length > 0) {
+            unsigned int index = if_nametoindex(bindInterface.UTF8String);
             if (index == 0) {
-                KHProbeLog(log, @"TEST %@ | lo0 index missing", label);
+                KHProbeLog(log, @"TEST %@ | %@ index missing", label, bindInterface);
                 break;
             }
             if (setsockopt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, &index, sizeof(index)) != 0) {
-                KHProbeLog(log, @"TEST %@ | IPV6_BOUND_IF errno=%d", label, errno);
+                KHProbeLog(log, @"TEST %@ | IPV6_BOUND_IF(%@) errno=%d", label, bindInterface, errno);
                 break;
             }
         }
@@ -538,22 +538,52 @@ KeyholeProbeSnapshot *KHPerformProbe(void) {
 
     KHProbeLog(log, @"--- lockdownd port 62078 tests ---");
     NSUInteger triedCount = MIN(nonP2P.count, (NSUInteger)3);
+    int preferredShape = -1;
     for (NSUInteger i = 0; i < triedCount; i++) {
         KHProbeInterface *item = nonP2P[i];
+        NSString *target = [@"::ffff:" stringByAppendingString:item.ip];
 
-        NSString *targetLabel = [NSString stringWithFormat:@"LD map %@IP <- no src lo0", item.name];
-        BOOL hitTarget = KHProbeAttempt(
-            log, targetLabel, [@"::ffff:" stringByAppendingString:item.ip],
-            KHProbeLockdownPort, KHProbeSocketKindIPv6Mapped, nil, YES,
+        // Shape 0 (upstream hitZero): lo0 + source + ::ffff:0.0.0.0
+        NSString *zeroLoLabel = [NSString stringWithFormat:@"LD map 0.0.0.0 <- src %@ lo0", item.name];
+        BOOL hitZeroLo = KHProbeAttempt(
+            log, zeroLoLabel, @"::ffff:0.0.0.0",
+            KHProbeLockdownPort, KHProbeSocketKindIPv6Mapped, item.ip, @"lo0",
             frame, KHProbeLockdownMarker, 600, 900);
+        if (hitZeroLo && preferredShape < 0) preferredShape = 0;
 
-        NSString *zeroLabel = [NSString stringWithFormat:@"LD map 0.0.0.0 <- src %@ lo0", item.name];
-        BOOL hitZero = KHProbeAttempt(
-            log, zeroLabel, @"::ffff:0.0.0.0",
-            KHProbeLockdownPort, KHProbeSocketKindIPv6Mapped, item.ip, YES,
+        // Shape 1 (upstream hitTarget): lo0 + ::ffff:<if-IP>
+        NSString *targetLoLabel = [NSString stringWithFormat:@"LD map %@IP <- no src lo0", item.name];
+        BOOL hitTargetLo = KHProbeAttempt(
+            log, targetLoLabel, target,
+            KHProbeLockdownPort, KHProbeSocketKindIPv6Mapped, nil, @"lo0",
             frame, KHProbeLockdownMarker, 600, 900);
+        if (hitTargetLo && preferredShape < 0) preferredShape = 1;
 
-        if (hitTarget || hitZero) {
+        // Shape 2: bound to <if> + source + destination <if-IP>
+        NSString *ifSourceDestLabel = [NSString stringWithFormat:@"LD map %@IP <- src %@ %@", item.name, item.name, item.name];
+        BOOL hitIfSourceDest = KHProbeAttempt(
+            log, ifSourceDestLabel, target,
+            KHProbeLockdownPort, KHProbeSocketKindIPv6Mapped, item.ip, item.name,
+            frame, KHProbeLockdownMarker, 600, 900);
+        if (hitIfSourceDest && preferredShape < 0) preferredShape = 2;
+
+        // Shape 3: bound to <if> + destination <if-IP>, no source bind
+        NSString *ifDestLabel = [NSString stringWithFormat:@"LD map %@IP <- no src %@", item.name, item.name];
+        BOOL hitIfDest = KHProbeAttempt(
+            log, ifDestLabel, target,
+            KHProbeLockdownPort, KHProbeSocketKindIPv6Mapped, nil, item.name,
+            frame, KHProbeLockdownMarker, 600, 900);
+        if (hitIfDest && preferredShape < 0) preferredShape = 3;
+
+        // Shape 4: bound to <if> + source + ::ffff:0.0.0.0
+        NSString *ifSourceAnyLabel = [NSString stringWithFormat:@"LD map 0.0.0.0 <- src %@ %@", item.name, item.name];
+        BOOL hitIfSourceAny = KHProbeAttempt(
+            log, ifSourceAnyLabel, @"::ffff:0.0.0.0",
+            KHProbeLockdownPort, KHProbeSocketKindIPv6Mapped, item.ip, item.name,
+            frame, KHProbeLockdownMarker, 600, 900);
+        if (hitIfSourceAny && preferredShape < 0) preferredShape = 4;
+
+        if (hitZeroLo || hitTargetLo || hitIfSourceDest || hitIfDest || hitIfSourceAny) {
             directReachable = YES;
             if ([item.name isEqualToString:@"en0"]) {
                 wifiDirect = YES;
@@ -564,16 +594,17 @@ KeyholeProbeSnapshot *KHPerformProbe(void) {
             }
         }
     }
+    KHSetPreferredConnectShape(preferredShape);
 
     KHProbeAttempt(
         log, @"LD map 0.0.0.0 <- no src lo0 (loopback source)", @"::ffff:0.0.0.0",
-        KHProbeLockdownPort, KHProbeSocketKindIPv6Mapped, nil, YES,
+        KHProbeLockdownPort, KHProbeSocketKindIPv6Mapped, nil, @"lo0",
         frame, KHProbeLockdownMarker, 600, 700);
 
     KHProbeLog(log, @"--- sandbox port 62078 negative control (uses unhooked connect) ---");
     KHProbeAttempt(
         log, @"LD v4 127.0.0.1 <- no src (sandbox)", @"127.0.0.1",
-        KHProbeLockdownPort, KHProbeSocketKindIPv4, nil, NO,
+        KHProbeLockdownPort, KHProbeSocketKindIPv4, nil, nil,
         frame, KHProbeLockdownMarker, 500, 500);
 
     NSString *summary = [NSString stringWithFormat:
