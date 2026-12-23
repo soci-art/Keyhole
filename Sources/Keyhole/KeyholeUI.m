@@ -1083,6 +1083,15 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
             }
         }
     }
+    if (CGRectIsEmpty(window.bounds)) {
+        CGRect fallback = UIScreen.mainScreen.bounds;
+        if (scene != nil && scene.windows.count > 0) {
+            fallback = scene.windows.firstObject.bounds;
+        } else if (hostWindow != nil) {
+            fallback = hostWindow.bounds;
+        }
+        window.frame = fallback;
+    }
     window.windowLevel = UIWindowLevelAlert + 5.0;
     window.backgroundColor = UIColor.clearColor;
     window.rootViewController = overlay;
@@ -1106,6 +1115,8 @@ static UIColor *KHTextDim(void) { return [UIColor colorWithWhite:1.0 alpha:0.62]
     self.overlay = overlay;
     self.window = window;
     self.panelVisible = NO;
+    NSLog(@"[Keyhole] overlay attached scene=%@ bounds=%@",
+          scene != nil ? @"yes" : @"legacy", NSStringFromCGRect(window.bounds));
 
     if (self.pendingShowPanel) {
         self.pendingShowPanel = NO;

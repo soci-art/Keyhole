@@ -13,7 +13,7 @@ Keyhole 是一个可注入 iOS App 的 `.dylib` 插件，把 [zhosix/ldprobe](ht
 
 ## 它解决什么
 
-上游 ldprobe 证明：在 iOS 26.4+ / 27 上，普通沙盒 App 可以不用 loopback VPN 就连到本机的 `lockdownd`（TCP 62079），前提是存在一个本机可用的非回环、非点对点 IPv4 接口：
+上游 ldprobe 证明：在 iOS 26.4+ / 27 上，普通沙盒 App 可以不用 loopback VPN 就连到本机的 `lockdownd`（TCP 62078），前提是存在一个本机可用的非回环、非点对点 IPv4 接口：
 
 - Wi-Fi（`en0`）
 - 或纯蜂窝下开启 **个人热点** 后出现的 `bridge100`（`172.20.10.1/28`）
