@@ -1,3 +1,4 @@
+
 name: Build Keyhole
 
 on:
@@ -8,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: xcode-27-xlarge
     timeout-minutes: 15
     steps:
       - name: Checkout
