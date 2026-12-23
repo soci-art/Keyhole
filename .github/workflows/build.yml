@@ -1,0 +1,43 @@
+name: Build Keyhole
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Source contract tests
+        run: python3 tests/test_source.py
+
+      - name: Build libkeyhole.dylib
+        run: ./build.sh
+
+      - name: Inspect dylib
+        run: |
+          file build/Keyhole/libkeyhole.dylib
+          xcrun otool -L build/Keyhole/libkeyhole.dylib
+          xcrun nm -gU build/Keyhole/libkeyhole.dylib | head -40 || true
+
+      - name: Upload dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: Keyhole-dylib
+          path: build/Keyhole/
+          if-no-files-found: error
+          retention-days: 14
