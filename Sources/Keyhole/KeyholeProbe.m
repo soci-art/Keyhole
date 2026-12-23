@@ -255,10 +255,9 @@ static BOOL KHProbeAttempt(
 
         if (family == AF_INET6) {
             int v6Only = (kind == KHProbeSocketKindIPv6) ? 1 : 0;
-            if (setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &v6Only, sizeof(v6Only)) != 0) {
-                KHProbeLog(log, @"TEST %@ | IPV6_V6ONLY errno=%d", label, errno);
-                break;
-            }
+            // Upstream ignores the return value here; a missing option must not
+            // abort the mapped probe.
+            (void)setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &v6Only, sizeof(v6Only));
         }
 
         if (bindLo0) {
@@ -378,17 +377,36 @@ static BOOL KHProbeAttempt(
         uint8_t chunk[2048];
         BOOL matched = NO;
         NSString *reason = @"timeout";
+        NSData *responseBody = nil;
 
         while (YES) {
-            if (expectData.length > 0 && collected.length >= expectData.length) {
-                NSRange searchRange = NSMakeRange(0, collected.length);
-                if ([collected rangeOfData:expectData options:0 range:searchRange].location != NSNotFound) {
-                    matched = YES;
-                    reason = @"matched";
+            // lockdownd frames every reply as 4-byte big-endian length + body.
+            // Only inspect a complete frame, matching upstream recvResponse.
+            if (collected.length >= 4) {
+                uint32_t bigEndianLength = 0;
+                memcpy(&bigEndianLength, collected.bytes, sizeof(bigEndianLength));
+                uint32_t bodyLength = ntohl(bigEndianLength);
+                if (bodyLength > 65536) {
+                    reason = [NSString stringWithFormat:@"bad frame length %u", bodyLength];
+                    break;
+                }
+                NSUInteger totalLength = 4 + (NSUInteger)bodyLength;
+                if (collected.length >= totalLength) {
+                    responseBody = [collected subdataWithRange:NSMakeRange(4, bodyLength)];
+                    if (expectData.length == 0) {
+                        matched = YES;
+                        reason = @"matched";
+                    } else {
+                        NSRange found = [responseBody rangeOfData:expectData
+                                                         options:0
+                                                           range:NSMakeRange(0, responseBody.length)];
+                        matched = found.location != NSNotFound;
+                        reason = matched ? @"matched" : @"no marker";
+                    }
                     break;
                 }
             }
-            if (collected.length >= 65536) {
+            if (collected.length >= 131072) {
                 reason = @"limit";
                 break;
             }
@@ -432,9 +450,7 @@ static BOOL KHProbeAttempt(
             break;
         }
 
-        NSData *body = collected.length > 4
-            ? [collected subdataWithRange:NSMakeRange(4, collected.length - 4)]
-            : collected;
+        NSData *body = responseBody ?: collected;
         NSString *text = [[NSString alloc] initWithData:body encoding:NSUTF8StringEncoding] ?: @"";
         text = [text stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
         text = [text stringByReplacingOccurrencesOfString:@"\t" withString:@" "];
