@@ -27,6 +27,10 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGNING_ALLOWED: NO
     dependencies:
+      - framework: Vendor/IDevice.xcframework
+        embed: false
+      - sdk: libz.tbd
+      - sdk: libc++.tbd
       - sdk: Security.framework
 schemes:
   Keyhole:
