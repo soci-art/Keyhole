@@ -51,7 +51,7 @@ struct ContentView: View {
                     .padding(.vertical, 6)
                 }
 
-                Section("配对文件") {
+                Section {
                     Button {
                         showImporter = true
                     } label: {
@@ -63,6 +63,8 @@ struct ContentView: View {
                     if model.pairingName != nil {
                         LabeledContent("状态", value: "已载入")
                     }
+                } header: {
+                    Text("配对文件")
                 } footer: {
                     Text("需要先开启 LocalDevVPN 或 3uFPSync 内置回环；隧道目标是 10.7.0.1:49152。")
                 }
