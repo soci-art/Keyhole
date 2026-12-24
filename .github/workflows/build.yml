@@ -1,0 +1,76 @@
+name: build-keyhole
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 27
+        run: |
+          set -e
+          XCODE_APP=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          xcodebuild -version
+          MAJOR=$(xcodebuild -version | awk '/Xcode/{split($2,a,"."); print a[1]}')
+          test "$MAJOR" = "27"
+
+      - name: Install XcodeGen
+        run: |
+          set -e
+          curl -fsSL -o /tmp/xcodegen.zip \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          rm -rf /tmp/xg /tmp/xcodegen-prefix
+          mkdir -p /tmp/xg
+          unzip -q /tmp/xcodegen.zip -d /tmp/xg
+          PREFIX=/tmp/xcodegen-prefix bash /tmp/xg/xcodegen/install.sh
+          echo "/tmp/xcodegen-prefix/bin" >> "$GITHUB_PATH"
+          /tmp/xcodegen-prefix/bin/xcodegen --version
+
+      - name: Generate project
+        run: |
+          set -e
+          xcodegen --version
+          xcodegen generate
+          test -f Keyhole.xcodeproj/project.pbxproj
+
+      - name: Build unsigned app
+        run: |
+          set -e
+          xcodebuild \
+            -project Keyhole.xcodeproj \
+            -scheme Keyhole \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          set -e
+          APP="build/Build/Products/Release-iphoneos/Keyhole.app"
+          test -d "$APP"
+          IPA="Keyhole-unsigned.ipa"
+          rm -rf Payload "$IPA"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry "$IPA" Payload
+          ls -lh "$IPA"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Keyhole-ipa
+          path: Keyhole-unsigned.ipa
+          if-no-files-found: error
