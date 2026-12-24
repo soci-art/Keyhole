@@ -1,3 +1,4 @@
+
 name: build-keyhole
 on:
   workflow_dispatch:
@@ -31,6 +32,15 @@ jobs:
           PREFIX=/tmp/xcodegen-prefix bash /tmp/xg/xcodegen/install.sh
           echo "/tmp/xcodegen-prefix/bin" >> "$GITHUB_PATH"
           /tmp/xcodegen-prefix/bin/xcodegen --version
+
+      - name: Fetch IDevice FFI
+        run: |
+          set -e
+          rm -rf /tmp/3uFPSync Vendor
+          git clone --depth 1 https://github.com/soci-art/3uFPSync-iOS.git /tmp/3uFPSync
+          mkdir -p Vendor
+          cp -R /tmp/3uFPSync/Vendor/IDevice.xcframework Vendor/
+          ls Vendor/IDevice.xcframework
 
       - name: Generate project
         run: |
