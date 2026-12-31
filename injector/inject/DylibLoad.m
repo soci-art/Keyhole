@@ -2,6 +2,9 @@
 #import <Foundation/Foundation.h>
 #include <dlfcn.h>
 #include <string.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <unistd.h>
 #import "Bridge.h"
 
 // 0 = loaded; otherwise `err` says why.
@@ -13,4 +16,22 @@ int rl_load_dylib(const char *path, char *err, size_t errlen) {
     NSString *s = e ? rl_string(e) : NSLocalizedString(@"dlopen returned NULL", nil);
     if (err && errlen) strlcpy(err, s.UTF8String ?: NSLocalizedString(@"dlopen failed", nil).UTF8String, errlen);
     return -1;
+}
+
+// Probe for the log: what the kernel says about the file's code signature, the step dyld does with
+// fcntl(F_ADDFILESIGS_RETURN) before it maps a shared library. Read-only: no kernel memory is changed.
+// Return: the fcntl result (-1 with errno on failure), `out` describes it.
+int rl_probe_dylib(const char *path, char *out, size_t outlen) {
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) { snprintf(out, outlen, "open errno %d (%s)", errno, strerror(errno)); return -1; }
+    fsignatures_t fs; memset(&fs, 0, sizeof fs);
+    fs.fs_file_start = 0; fs.fs_blob_start = NULL; fs.fs_blob_size = 0; fs.fs_fsignatures_size = sizeof fs;
+    errno = 0;
+    int r = fcntl(fd, F_ADDFILESIGS_RETURN, &fs); int e = errno;
+    snprintf(out, outlen, "fcntl(F_ADDFILESIGS_RETURN) = %d errno %d (%s); blob 0x%llx size 0x%llx hash_type %d cdhash %02x%02x%02x%02x%02x%02x%02x%02x...",
+             r, e, strerror(e), (unsigned long long)(uintptr_t)fs.fs_blob_start, (unsigned long long)fs.fs_blob_size, fs.fs_hash_type,
+             (unsigned char)fs.fs_cdhash[0], (unsigned char)fs.fs_cdhash[1], (unsigned char)fs.fs_cdhash[2], (unsigned char)fs.fs_cdhash[3],
+             (unsigned char)fs.fs_cdhash[4], (unsigned char)fs.fs_cdhash[5], (unsigned char)fs.fs_cdhash[6], (unsigned char)fs.fs_cdhash[7]);
+    close(fd);
+    return r;
 }
