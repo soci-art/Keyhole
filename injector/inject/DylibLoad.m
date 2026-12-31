@@ -10,7 +10,7 @@ int rl_load_dylib(const char *path, char *err, size_t errlen) {
     uint64_t h = rl_c("dlopen", 2, p, (uint64_t)(RTLD_NOW | RTLD_GLOBAL));
     if (h) return 0;
     uint64_t e = rl_c("dlerror", 0);
-    NSString *s = e ? rl_string(e) : @"dlopen 返回 NULL";
-    if (err && errlen) strlcpy(err, s.UTF8String ?: "dlopen 失败", errlen);
+    NSString *s = e ? rl_string(e) : NSLocalizedString(@"dlopen returned NULL", nil);
+    if (err && errlen) strlcpy(err, s.UTF8String ?: NSLocalizedString(@"dlopen failed", nil).UTF8String, errlen);
     return -1;
 }

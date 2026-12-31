@@ -106,3 +106,20 @@
 "Tap Inject first: SpringBoard starts the cleanup." = "请先点击注入：清理由 SpringBoard 启动。";
 "This iOS version has no such cleanup." = "此 iOS 版本没有这项清理功能。";
 "iOS deletes the files that earlier injections left in System Data. This can take several minutes." = "iOS 会删除之前注入时留在“系统数据”中的文件，可能需要几分钟。";
+"Import failed" = "导入失败";
+"No dylib" = "没有 dylib";
+"Architecture mismatch (app is %@)" = "架构不匹配（App 为 %@）";
+"Dylibs" = "Dylib";
+"%lu dylib(s)" = "%lu 个 dylib";
+"Import dylib…" = "导入 dylib…";
+"No dylib imported yet" = "尚未导入 dylib";
+"Delete" = "删除";
+"The dylibs are loaded when the app is entered and stay until the app is closed. Keep this app open in the background." = "进入 App 时加载 dylib，直到 App 关闭为止。请让本应用保持在后台。";
+"No app found" = "没有找到 App";
+"Search apps" = "搜索 App";
+"[APPS] injection test (JS): %@" = "[APPS] 注入测试（JS）：%@";
+"dlopen returned NULL" = "dlopen 返回 NULL";
+"Not a Mach-O file" = "不是 Mach-O 文件";
+"This iOS version is not supported\n\nOnly iOS 27.0 – 27.2.1 is supported\nCurrent system: %@" = "不支持当前系统\n\n只支持 iOS 27.0 – 27.2.1\n当前系统：%@";
+
+"dlopen failed" = "dlopen 失败";

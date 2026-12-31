@@ -30,7 +30,7 @@ static BOOL os_supported(void) {
     label.textAlignment = NSTextAlignmentCenter;
     label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
     label.textColor = UIColor.labelColor;
-    label.text = [NSString stringWithFormat:@"不支持当前系统\n\n只支持 iOS 27.0 – 27.2.1\n当前系统：%@",
+    label.text = [NSString stringWithFormat:T(@"This iOS version is not supported\n\nOnly iOS 27.0 – 27.2.1 is supported\nCurrent system: %@"),
                   NSProcessInfo.processInfo.operatingSystemVersionString];
     label.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:label];

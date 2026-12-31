@@ -33,7 +33,7 @@ BOOL dylib_import(NSURL *url, NSError **error) {
     if (scoped) [url stopAccessingSecurityScopedResource];
     if (!data) return NO;
     if (data.length < sizeof(struct mach_header)) {
-        if (error) *error = [NSError errorWithDomain:@"DylibInjector" code:1 userInfo:@{ NSLocalizedDescriptionKey: @"不是 Mach-O 文件" }];
+        if (error) *error = [NSError errorWithDomain:@"DylibInjector" code:1 userInfo:@{ NSLocalizedDescriptionKey: NSLocalizedString(@"Not a Mach-O file", nil) }];
         return NO;
     }
     NSString *name = url.lastPathComponent;
