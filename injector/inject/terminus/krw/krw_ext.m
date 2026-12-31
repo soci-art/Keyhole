@@ -268,6 +268,22 @@ BOOL krw_ext_socket_carrier(void) {
     }
 }
 
+BOOL krw_ext_scratch(uint64_t *base, uint64_t *size) {
+    NSRecursiveLock *lock = KRWAPILock();
+    [lock lock];
+    @try {
+        KRWContext *context = KRWAPIContext();
+        if (!context.primitiveActive) return NO;
+        uint64_t b = context->_target.scratchBase, n = context->_target.scratchSize;
+        if (!b || n < 0x1000) return NO;
+        if (base) *base = b;
+        if (size) *size = n;
+        return YES;
+    } @finally {
+        [lock unlock];
+    }
+}
+
 BOOL krw_ext_bulk_useful(void) {
     NSRecursiveLock *lock = KRWAPILock();
     [lock lock];

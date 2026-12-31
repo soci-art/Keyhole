@@ -86,20 +86,39 @@ static uint64_t proc_by_pid(pid_t want) {
 // The code signing flags of a process live in proc_ro (bsd/sys/proc_ro.h): pr_proc (0), pr_task (8),
 // p_uniqueid (16), p_idversion (24), p_orig_ppid (28), p_orig_ppidversion (32), p_csflags (36).
 // CS_DEBUGGED (0x10000000) marks a process that may run pages whose signature does not check out.
+// proc_ro is a read-only page (a store there faults: panic 19:37:35), so the whole structure is copied to the
+// kernel scratch window (writable; the socket carrier only uses its 0x2810 cell), p_csflags is set in the copy,
+// and proc->p_proc_ro is pointed at it - the same swap xnu does when it updates cs flags.
+static uint64_t gSavedRO, gSavedProc; static pid_t gSavedPid;
 int fc_cs_debug(pid_t pid) {
     uint64_t p = proc_by_pid(pid);
     if (!p) { L(@"[K] csflags: pid %d not in allproc", pid); return -1; }
-    uint64_t ro = 0;
-    if (fc_kread(p + gLayout.procROOffset, &ro, 8)) return -1;
-    ro = fc_strip(ro);
-    uint64_t word = 0;
-    if (fc_kread(ro + 0x20, &word, 8)) return -1;
-    uint32_t old = (uint32_t)(word >> 32), want = old | 0x10000000u;
-    L(@"[K] csflags: pid %d proc 0x%llx ro 0x%llx: 0x%08x", pid, p, ro, old);
+    uint64_t raw = 0;
+    if (fc_kread(p + gLayout.procROOffset, &raw, 8)) return -1;
+    uint64_t ro = fc_strip(raw);
+    uint8_t buf[0x100];
+    if (fc_kread(ro, buf, sizeof buf)) return -1;
+    uint32_t old = *(uint32_t *)(buf + 0x24), want = old | 0x10000000u;
+    L(@"[K] csflags: pid %d proc 0x%llx ro 0x%llx raw 0x%llx: 0x%08x", pid, p, ro, raw, old);
     if (want == old) return 0;
-    int r = fc_kwrite64("csflags", ro + 0x20, (word & 0xffffffffull) | ((uint64_t)want << 32), 0);
-    uint64_t back = 0; fc_kread(ro + 0x20, &back, 8);
-    L(@"[K] csflags: pid %d -> 0x%08x (write %d)", pid, (uint32_t)(back >> 32), r);
+    uint64_t base = 0, size = 0;
+    if (!krw_ext_scratch(&base, &size)) { L(@"[K] csflags: no scratch window"); return -1; }
+    base += gInfo.kernelSlide;
+    *(uint32_t *)(buf + 0x24) = want;
+    for (int i = 0; i < (int)sizeof buf; i += 8)
+        if (fc_kwrite64("csflags copy", base + i, *(uint64_t *)(buf + i), 0)) return -1;
+    if (fc_kwrite64("p_proc_ro", p + gLayout.procROOffset, base, 0)) return -1;
+    gSavedRO = raw; gSavedProc = p; gSavedPid = pid;
+    L(@"[K] csflags: pid %d p_proc_ro 0x%llx -> 0x%llx (flags 0x%08x -> 0x%08x)", pid, raw, base, old, want);
+    return 0;
+}
+int fc_cs_restore(pid_t pid) {
+    if (!gSavedPid || gSavedPid != pid) return -1;
+    uint64_t p = proc_by_pid(pid);
+    if (p != gSavedProc) { L(@"[K] csflags: pid %d proc moved (0x%llx != 0x%llx), not restored", pid, p, gSavedProc); gSavedPid = 0; return -1; }
+    int r = fc_kwrite64("p_proc_ro", p + gLayout.procROOffset, gSavedRO, 0);
+    L(@"[K] csflags: pid %d p_proc_ro restored to 0x%llx (%d)", pid, gSavedRO, r);
+    gSavedPid = 0;
     return r;
 }
 
