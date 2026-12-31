@@ -40,6 +40,19 @@ void app_log(const char *line) {
 }
 NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { return [gLog copy]; } }
 
+// The copies of models that sessions of earlier versions left in the ANE service's storage (#68): no app may open that
+// folder, but iOS has a daily job that deletes every copy whose original is gone, and SpringBoard may start it at any
+// time. The job looks at everything first and deletes after that: minutes, when there is a lot.
+NSString *clean_old_models(void) {        // nil: started
+    if (!g_rl_ready) return T(@"Tap Inject first: SpringBoard starts the cleanup.");
+    @try { id cls = (id)rl_getClass("_DASScheduler"); SEL shared = NSSelectorFromString(@"sharedScheduler"), run = NSSelectorFromString(@"forceRunActivities:");
+        id das = [cls respondsToSelector:shared] ? ((id (*)(id, SEL))objc_msgSend)(cls, shared) : nil;
+        if (![das respondsToSelector:run]) return T(@"This iOS version has no such cleanup.");
+        ((void (*)(id, SEL, id))objc_msgSend)(das, run, @[@"com.apple.aned.danglingModelsGC"]);
+    } @catch (id e) { return [e description]; }
+    app_log("[CLEAN] iOS was asked to delete the old model copies: this can take several minutes"); return nil;
+}
+
 @implementation ViewController
 @end
 
@@ -51,7 +64,8 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     self.navigationItem.rightBarButtonItems = @[
         [[UIBarButtonItem alloc] initWithTitle:T(@"Inject") style:UIBarButtonItemStyleDone target:self action:@selector(inject)],
         [[UIBarButtonItem alloc] initWithTitle:T(@"Respring") style:UIBarButtonItemStylePlain target:self action:@selector(respring)],
-        [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"square.and.arrow.up"] style:UIBarButtonItemStylePlain target:self action:@selector(shareLog:)] ];
+        [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"square.and.arrow.up"] style:UIBarButtonItemStylePlain target:self action:@selector(shareLog:)],
+        [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"trash"] style:UIBarButtonItemStylePlain target:self action:@selector(clean)] ];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:AppLogDidChange object:nil];
     UIApplication.sharedApplication.idleTimerDisabled = YES;
     // A suspended app cannot answer hooks and SpringBoard's main thread would hang in the next hooked call: without a
@@ -76,6 +90,15 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
 - (void)refresh { NSString *t = app_log_text(); if (t.length > 60000) t = [t substringFromIndex:t.length - 60000]; _tv.text = t; [_tv scrollRangeToVisible:NSMakeRange(_tv.text.length, 0)]; }
 // (the respring can take the app down before the system has written a setting changed a moment ago)
 - (void)respring { CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication); respring_present(self); }
+- (void)alert:(NSString *)title text:(NSString *)text action:(UIAlertAction *)action {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:text preferredStyle:UIAlertControllerStyleAlert];
+    if (action) [a addAction:action]; [a addAction:[UIAlertAction actionWithTitle:action ? T(@"Cancel") : T(@"OK") style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil];
+}
+- (void)clean {
+    if (!g_rl_ready) { [self alert:T(@"Clean up") text:T(@"Tap Inject first: SpringBoard starts the cleanup.") action:nil]; return; }
+    [self alert:T(@"Clean up") text:T(@"iOS deletes the files that earlier injections left in System Data. This can take several minutes.") action:[UIAlertAction actionWithTitle:T(@"Clean up") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) {
+        dispatch_async(rl_tweak_queue(), ^{ NSString *why = clean_old_models(); if (why) dispatch_async(dispatch_get_main_queue(), ^{ [self alert:T(@"Clean up") text:why action:nil]; }); }); }]];
+}
 // The log file holds the earlier runs too: after a freeze or a restart it is the only record of the run that failed.
 - (void)shareLog:(UIBarButtonItem *)item {
     NSURL *file = [NSURL fileURLWithPath:[Docs() stringByAppendingPathComponent:@"inject_log.txt"]];

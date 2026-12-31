@@ -52,22 +52,28 @@ static void L(NSString *f, ...) { va_list ap; va_start(ap, f); NSString *s = [[N
 #define KQ_RET  0x5100u
 
 uint64_t (*g_pump_sign)(uint64_t addr); int g_pump_loop;       // launch argument "pumploop": the background pump as a loop (measured 2026-11-20: no faster than the dispatch source, so it is off)
-uint64_t pump_sym(const char *name) { return (uint64_t)dlsym(RTLD_DEFAULT, name) & USTRIP; }
+extern const void *_dyld_get_shared_cache_range(size_t *length);
+int64_t inj_delta;
+static uint64_t cache_lo(uint64_t *len) { static uint64_t lo; static size_t n; static dispatch_once_t once; dispatch_once(&once, ^{ lo = (uint64_t)_dyld_get_shared_cache_range(&n); }); *len = n; return lo; }
+uint64_t inj_there(uint64_t own) { uint64_t n, lo = cache_lo(&n), a = own & USTRIP; return lo && a >= lo && a < lo + n ? own + (uint64_t)inj_delta : own; }
+uint64_t inj_here(uint64_t theirs) { uint64_t n, lo = cache_lo(&n), a = theirs - (uint64_t)inj_delta; return lo && a >= lo && a < lo + n ? a : 0; }
+uint64_t pump_own(const char *name) { return (uint64_t)dlsym(RTLD_DEFAULT, name) & USTRIP; }
+uint64_t pump_sym(const char *name) { return inj_there(pump_own(name)); }
 uint64_t pump_fn(const char *name) {
     static NSMutableDictionary *c; static dispatch_once_t once; dispatch_once(&once, ^{ c = [NSMutableDictionary dictionary]; });
-    @synchronized (c) { NSNumber *v = c[@(name)]; if (v) return v.unsignedLongLongValue;
+    static int64_t with; @synchronized (c) { if (with != inj_delta) { [c removeAllObjects]; with = inj_delta; } NSNumber *v = c[@(name)]; if (v) return v.unsignedLongLongValue;
         uint64_t a = pump_sym(name); if (!a) { L(@"[PUMP] symbol %s not found", name); return 0; }
         uint64_t s = g_pump_sign(a); c[@(name)] = @(s); return s; }
 }
 // ___invoking___ is not exported: it is the BL target inside -[NSInvocation invokeUsingIMP:] that starts with
 // pacibsp ... str x1, [sp]
 uint64_t pump_invoking(void) {
-    static uint64_t r; if (r) return r;
+    static uint64_t r; if (r) return inj_there(r);
     const uint32_t *imp = (const uint32_t *)((uint64_t)class_getMethodImplementation(NSInvocation.class, NSSelectorFromString(@"invokeUsingIMP:")) & USTRIP);
     for (int i = 0; i < 0x100; i++) { uint32_t w = imp[i]; if ((w & 0xfc000000) != 0x94000000) continue;
         int32_t off = (int32_t)(w << 6) >> 6; const uint32_t *t = imp + i + off;
         if (t[0] == 0xd503237f && t[4] == 0xf90003e1) { if (r && r != (uint64_t)t) return 0; r = (uint64_t)t; } }
-    return r;
+    return r ? inj_there(r) : 0;
 }
 
 int pump_local_create(Pump *p, const char *path, const char *name) {
@@ -87,8 +93,8 @@ static uint64_t C(pump_caller call, void *ctx, uint64_t fn, int retain, int n, .
     uint64_t a[8] = {0}; va_list ap; va_start(ap, n); for (int i = 0; i < n && i < 8; i++) a[i] = va_arg(ap, uint64_t); va_end(ap);
     return call(ctx, fn, a, retain);
 }
-#define SEL_(s) ((uint64_t)(void *)sel_registerName(s))
-#define CLS_(s) ((uint64_t)(__bridge void *)objc_getClass(s))
+#define SEL_(s) inj_there((uint64_t)(void *)sel_registerName(s))
+#define CLS_(s) inj_there((uint64_t)(__bridge void *)objc_getClass(s))
 
 int pump_build(Pump *p, pump_caller call, void *ctx, uint64_t path_in_target, uint64_t queue) {
     uint64_t msg = pump_sym("objc_msgSend"), inv = pump_invoking(); if (!inv) { L(@"[PUMP] ___invoking___ not found"); return -1; }
@@ -129,7 +135,7 @@ int pump_build(Pump *p, pump_caller call, void *ctx, uint64_t path_in_target, ui
     uint64_t tokbuf = C(call, ctx, pump_sym("malloc"), 0, 1, 64ull); if (!tokbuf) { L(@"[PUMP] %s: no token buffer in the target", p->name); return -1; }
     { uint64_t *f = (uint64_t *)(p->L + TOK_FR); memset(f, 0, PUMP_FRAME); f[0] = fd; f[1] = tokbuf; f[2] = 1; }
     { uint64_t *f = (uint64_t *)(p->L + KQ_FR); memset(f, 0, PUMP_FRAME); f[0] = kq; f[3] = evbuf; f[4] = 1; }          // kevent(kq, NULL, 0, evbuf, 1, NULL)
-    uint64_t invoke_s = g_pump_sign((uint64_t)class_getMethodImplementation(NSInvocation.class, @selector(invoke)) & USTRIP);
+    uint64_t invoke_s = g_pump_sign(inj_there((uint64_t)class_getMethodImplementation(NSInvocation.class, @selector(invoke)) & USTRIP));
     for (int i = 0; i < nel + 1; i++) {         // the elements of the list, then the master invocation that runs them
         uint64_t iv = C(call, ctx, msg, 1, 3, CLS_("NSInvocation"), SEL_("invocationWithMethodSignature:"), sig); if (!iv) return -1;
         uint64_t *v = tab + 8 * i, arr = 0;

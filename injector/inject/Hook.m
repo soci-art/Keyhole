@@ -213,8 +213,8 @@ static uint64_t sg(uint64_t addr, uint32_t flags, int lr) {
     uint64_t s = inj_sign(1, addr & USTRIP, mod); @synchronized (g_sigcache) { if (g_sigcache.count > 4096) [g_sigcache removeAllObjects]; g_sigcache[k] = @(s); } return s;
 }
 static uint64_t ret_gadget(void) {      // signed pointer (A key, zero modifier) to a plain `ret` in the shared cache
-    static uint64_t g; if (g) return g; const uint32_t *p = (const uint32_t *)pump_sym("getpid");
-    for (int i = 0; i < 16; i++) if (p[i] == 0xd65f03c0) { g = inj_sign(1, (uint64_t)(p + i), 0); break; } return g;
+    static uint64_t g; if (g) return g; const uint32_t *p = (const uint32_t *)pump_own("getpid");
+    for (int i = 0; i < 16; i++) if (p[i] == 0xd65f03c0) { g = inj_sign(1, inj_there((uint64_t)(p + i)), 0); break; } return g;
 }
 static int hook_of(const xmsg *m) {     // index of the entry an exception belongs to, -1 = FA_RET, -2 = something else
     uint64_t a = (uint64_t)m->code[1]; if (m->exc != EXC_BAD_ACCESS) return -2; if (a == FA_RET) return -1;
@@ -625,14 +625,14 @@ static int deadman_setup(void) {
         if (bad) break;
         uint64_t q = rl_c("dispatch_queue_create", 2, rl_cstr("rl.deadman"), 0ull), src = rl_c("dispatch_source_create", 4, pump_sym("_dispatch_source_type_timer"), 0ull, 0ull, q); if (!q || !src) break;
         rl_c("dispatch_set_context", 2, src, master);
-        rl_c("dispatch_source_set_event_handler_f", 2, src, g_pump_sign((uint64_t)class_getMethodImplementation(NSInvocation.class, @selector(invoke)) & USTRIP));
+        rl_c("dispatch_source_set_event_handler_f", 2, src, g_pump_sign(inj_there((uint64_t)class_getMethodImplementation(NSInvocation.class, @selector(invoke)) & USTRIP)));
         rl_c("dispatch_source_set_timer", 4, src, (uint64_t)dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), ~0ull, 0ull); rl_c("dispatch_resume", 1, src);
         // The end of this app is noticed at once: a process source runs the same list, then answers the exception this app
         // was working on (which the timer must not do: this app may only be slow, and its own answer still come).
         uint64_t gone = rl_m_retained(rl_class("NSMutableArray"), "array", 0), ps = gone ? rl_c("dispatch_source_create", 4, pump_sym("_dispatch_source_type_proc"), (uint64_t)getpid(), 0x80000000ull /* DISPATCH_PROC_EXIT */, q) : 0;
         if (ps) { uint64_t list = g_dm_list; g_dm_list = gone; rl_m(gone, "addObject:", 1, master); int no = dm_call("mach_msg", T + DM_HELD, MACH_SEND_MSG, sizeof(xrep), 0, 0, 0, 0); g_dm_list = list;
             uint64_t ga[8] = { gone, rl_sel("makeObjectsPerformSelector:"), rl_sel("invoke") }, gm = no ? 0 : mkinv(ga);
-            if (gm) { rl_c("dispatch_set_context", 2, ps, gm); rl_c("dispatch_source_set_event_handler_f", 2, ps, g_pump_sign((uint64_t)class_getMethodImplementation(NSInvocation.class, @selector(invoke)) & USTRIP)); rl_c("dispatch_resume", 1, ps); } }
+            if (gm) { rl_c("dispatch_set_context", 2, ps, gm); rl_c("dispatch_source_set_event_handler_f", 2, ps, g_pump_sign(inj_there((uint64_t)class_getMethodImplementation(NSInvocation.class, @selector(invoke)) & USTRIP))); rl_c("dispatch_resume", 1, ps); } }
         if (!ps) rl_log(@"[HOOK] SpringBoard cannot watch this app: if it ends inside a hook, SpringBoard stops");
         gate_returns();
         g_dm_master = master; g_dm_timer = src; pthread_create(&g_dm_thread, NULL, deadman_main, NULL); e = 0;
@@ -645,7 +645,7 @@ void rl_deadman_message(uint64_t target, const char *sel, uint64_t arg) {
     pthread_mutex_lock(&g_dmlock); if (g_dm_nmsgs < 512) { dm_msg *m = &g_dm_msgs[g_dm_nmsgs++]; m->target = target; m->arg = arg; strlcpy(m->sel, sel, sizeof m->sel); } pthread_mutex_unlock(&g_dmlock);
     // the list runs on a background queue, the message (UIKit) belongs on the main thread: dispatch_async_f(main queue, invocation, -[NSInvocation invoke])
     uint64_t a[8] = { target, rl_sel(sel), arg }, inv = mkinv(a); if (!inv) return;
-    dm_call("dispatch_async_f", pump_sym("_dispatch_main_q"), inv, g_pump_sign((uint64_t)class_getMethodImplementation(NSInvocation.class, @selector(invoke)) & USTRIP), 0, 0, 0, 0);
+    dm_call("dispatch_async_f", pump_sym("_dispatch_main_q"), inv, g_pump_sign(inj_there((uint64_t)class_getMethodImplementation(NSInvocation.class, @selector(invoke)) & USTRIP)), 0, 0, 0, 0);
 }
 int rl_hooks_available(void) { return deadman_setup() == 0; }     // gate and dead-man switch are in place
 void rl_test_freeze(int on) { g_frozen = on; }
@@ -661,7 +661,7 @@ void rl_test_dump(void) {       // self test: what the dead-man switch left behi
 }      // self test: this app stops answering / comes back
 static uint64_t retzero(void) {     // address of a function that takes anything and returns 0: -[NSObject isProxy]
     static uint64_t a; if (a) return a; const uint32_t *p = (const uint32_t *)((uint64_t)class_getMethodImplementation(NSObject.class, @selector(isProxy)) & USTRIP);
-    a = p && p[0] == 0x52800000 && p[1] == 0xd65f03c0 ? (uint64_t)p : pump_sym("sched_yield"); return a;
+    a = p && p[0] == 0x52800000 && p[1] == 0xd65f03c0 ? inj_there((uint64_t)p) : pump_sym("sched_yield"); return a;
 }
 
 // ---------------- blocks ----------------
@@ -696,7 +696,7 @@ uint64_t rl_block_export(id blk) {
         int e = ent_new(), gk = e < 0 ? -1 : gate_alloc(e); if (gk < 0 || gate_set(gk, retzero())) { pthread_mutex_unlock(&g_blklock); return 0; }
         b->ent = e; rl_ent *h = &g_ent[e]; h->kind = E_BLOCK; h->slot = k; h->gk = gk; strlcpy(h->sel, "(block)", sizeof h->sel); strlcpy(h->cname, "block", sizeof h->cname);
         b->live = inj_sign(1, g_st[gk].x, T + 16);
-        rb->isa = (void *)inj_sign(3, (uint64_t)(void *)_NSConcreteMallocBlock & USTRIP, (T & 0xffffffffffffull) | (0x6AE1ull << 48)); rb->desc = (void *)(T + 0x20);
+        rb->isa = (void *)inj_sign(3, inj_there((uint64_t)(void *)_NSConcreteMallocBlock & USTRIP), (T & 0xffffffffffffull) | (0x6AE1ull << 48)); rb->desc = (void *)(T + 0x20);
         uint64_t *desc = (uint64_t *)(l + 0x20); desc[0] = 0; desc[1] = 32; desc[2] = T + 0x48; desc[3] = 0;
         if (!b->live || !rb->isa) { b->live = 0; pthread_mutex_unlock(&g_blklock); return 0; } }
     strlcpy((char *)l + 0x48, sig.UTF8String, 0xb0); rb->reserved = 0; rb->invoke = (void *)b->live; rb->flags = (1 << 24) | (1 << 30) | 2;      // heap block, has a signature, one reference

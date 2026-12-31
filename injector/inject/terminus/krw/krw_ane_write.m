@@ -93,8 +93,9 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
     BOOL expected = result && !result.exceptionRaised && !result.loaded &&
         result.programHandle == 0 && result.loadError &&
         [result.loadError.domain isEqualToString:@"com.apple.appleneuralengine"] &&
-        (result.loadError.code == 53 || result.loadError.code == 59) &&
-        underlying.unsignedIntValue == 1 && stage.unsignedIntValue == 4;
+        (((result.loadError.code == 53 || result.loadError.code == 59) &&
+          underlying.unsignedIntValue == 1 && stage.unsignedIntValue == 4) ||
+         KRWIsUnkeyedPostStoreReject(result.loadError));  // [ext]
     if (!expected) {
         return [self fail:[NSString stringWithFormat:
             @"%@ did not reach the pinned post-store failure: loaded=%d handle=%llu error=%@",

@@ -27,6 +27,12 @@ typedef uint64_t (*pump_caller)(void *ctx, uint64_t fn, const uint64_t a[8], int
 
 int  pump_local_create(Pump *p, const char *path, const char *name);        // creates and maps the shared file
 int  pump_build(Pump *p, pump_caller call, void *ctx, uint64_t path_in_target, uint64_t queue);
+// The target can have the system libraries at another address than this app (WeChat: a shared cache of its own at every
+// launch, #66). Every address of this app's shared cache that goes to the target passes inj_there(), one that comes
+// back is looked at here through inj_here(). inj_delta is 0 for SpringBoard and most apps.
+extern int64_t inj_delta;
+uint64_t inj_there(uint64_t own); uint64_t inj_here(uint64_t theirs);      // inj_here: 0 = not an address of the target's shared cache
+uint64_t pump_own(const char *name);                                         // the address in this app
 uint64_t pump_sym(const char *name);                                         // dlsym, stripped; 0 = missing
 uint64_t pump_invoking(void);                                                // CoreFoundation ___invoking___
 

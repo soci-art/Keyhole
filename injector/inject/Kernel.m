@@ -70,20 +70,31 @@ static uint64_t find_proc(void) {
 uint64_t fc_proc(void) { return gProc; }
 uint64_t fc_task(void) { return gTask; }
 
-// AMFI: set the kernel global cs_enforcement_disable (located in the kernelcache by kpf) so that dyld may load
-// a dylib whose signature does not match the host app - the same switch the cs_enforcement_disable boot-arg sets.
+// The models of the session leave copies in the ANE service's own storage: they are removed when the session is over (#68).
+extern NSUInteger KRWExtPurgeLoadedModels(void);
+static void purge_models(void) {
+    static dispatch_queue_t q; static dispatch_once_t once; dispatch_once(&once, ^{ q = dispatch_queue_create("inject.purge", dispatch_queue_attr_make_with_qos_class(NULL, QOS_CLASS_UTILITY, 0)); });
+    dispatch_async(q, ^{ double t0 = CFAbsoluteTimeGetCurrent(); NSUInteger n = KRWExtPurgeLoadedModels();
+        L(@"[K] %lu models of the session removed in %.1f s", (unsigned long)n, CFAbsoluteTimeGetCurrent() - t0); });
+}
+
+// AMFI: make mpo_vnode_check_signature (found in the kernelcache by kpf) return 0 at once, so that
+// dyld's fcntl(F_ADDFILESIGS_RETURN) accepts a dylib whose signature does not match the host app.
+// The hook is entered with a signed LR (it opens with BTI c ; PACIBSP and ends with RETAB): keep the
+// landing pad and the signing instruction, then return: mov w0, #0 ; retab.
 static void amfi_apply(void) {
-    uint64_t v = krw_cs_enforcement_disable();
-    if (!v) { L(@"[K] cs_enforcement_disable: not found in the kernelcache"); return; }
-    uint64_t live = v + gInfo.kernelSlide, base = live & ~7ull, q = 0;
-    if (fc_kread(base, &q, 8)) { L(@"[K] cs_enforcement_disable: cannot read 0x%llx", base); return; }
-    unsigned shift = (live & 4) ? 32 : 0;
-    uint32_t cur = (uint32_t)(q >> shift);
-    if (cur) { L(@"[K] cs_enforcement_disable at 0x%llx is already %u", live, cur); return; }
-    int e = fc_kwrite64("cs_enforcement_disable", base, q | (1ull << shift), 0);
-    uint64_t chk = 0; uint32_t now = 0;
-    if (!fc_kread(base, &chk, 8)) now = (uint32_t)(chk >> shift);
-    L(@"[K] cs_enforcement_disable at 0x%llx: %s (now %u)", live, e ? "write failed" : "set to 1 ok", now);
+    uint64_t v = krw_amfi_vnode_check_signature();
+    if (!v) { L(@"[K] amfi mpo_vnode_check_signature: not found in the kernelcache"); return; }
+    uint64_t live = v + gInfo.kernelSlide, hdr = 0;
+    if (fc_kread(live, &hdr, 8)) { L(@"[K] amfi mpo_vnode_check_signature: cannot read 0x%llx", live); return; }
+    uint32_t w0 = (uint32_t)hdr, w1 = (uint32_t)(hdr >> 32);
+    if (w0 != 0xd503245fu || (w1 != 0xd503237fu && w1 != 0xdac1a7feu)) {
+        L(@"[K] amfi mpo_vnode_check_signature at 0x%llx: unexpected prologue %08x %08x, not patched", live, w0, w1); return;
+    }
+    uint64_t at = live + 8, val = 0xd65f0fff52800000ull;   // mov w0, #0 ; retab
+    int e = fc_kwrite64("amfi vnode_check_signature", at, val, 0);
+    uint64_t chk = 0; fc_kread(at, &chk, 8);
+    L(@"[K] amfi mpo_vnode_check_signature at 0x%llx: %s (now %016llx)", live, e ? "write failed" : "returning 0 from now on", chk);
 }
 
 int kernel_run(void (*hook)(void)) {
@@ -113,7 +124,7 @@ int kernel_run(void (*hook)(void)) {
     }
     if (s != KRWStatusOK) {
         NSArray *lines; @synchronized (tail) { lines = [tail copy]; } for (NSString *line in lines) app_log(line.UTF8String);
-        L(@"[K] RESULT: kernel read/write not available (%d): %@", s, krw_last_error());
+        L(@"[K] RESULT: kernel read/write not available (%d): %@", s, krw_last_error()); purge_models();
         if (task != UIBackgroundTaskInvalid) [app endBackgroundTask:task];
         return -1; }
     gInfo = krw_info(); gSocket = krw_ext_socket_carrier();
@@ -135,7 +146,7 @@ int kernel_run(void (*hook)(void)) {
     } while (0);
     if (gBulk) { krw_kread_bulk_session_end(); gBulk = 0; }
     int closed = krw_deinit();
-    L(@"[K] %.1f s: kernel session closed (%d)", CFAbsoluteTimeGetCurrent() - t0, closed);
+    L(@"[K] %.1f s: kernel session closed (%d)", CFAbsoluteTimeGetCurrent() - t0, closed); purge_models();
     if (task != UIBackgroundTaskInvalid) [app endBackgroundTask:task];
     return rc;
 }

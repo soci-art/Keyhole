@@ -121,13 +121,13 @@ static void caches(void) { static dispatch_once_t once; dispatch_once(&once, ^{ 
 // A selector of the shared cache has the same address in every process; any other one is registered in the target.
 uint64_t rl_sel(const char *name) {
     caches(); SEL s = sel_registerName(name); if (g_inj_local) return (uint64_t)(void *)s;
-    size_t len = 0; uint64_t lo = (uint64_t)_dyld_get_shared_cache_range(&len); if ((uint64_t)(void *)s >= lo && (uint64_t)(void *)s < lo + len) return (uint64_t)(void *)s;
+    size_t len = 0; uint64_t lo = (uint64_t)_dyld_get_shared_cache_range(&len); if ((uint64_t)(void *)s >= lo && (uint64_t)(void *)s < lo + len) return inj_there((uint64_t)(void *)s);
     @synchronized (g_selcache) { NSNumber *c = g_selcache[@(name)]; if (c) return c.unsignedLongLongValue; }
     uint64_t r = rl_c("sel_registerName", 1, rl_cstr(name)); @synchronized (g_selcache) { g_selcache[@(name)] = @(r); } return r;
 }
 SEL rl_local_sel(uint64_t rs) {
     caches(); if (!rs) return NULL; if (g_inj_local) return (SEL)(void *)rs;
-    size_t len = 0; uint64_t lo = (uint64_t)_dyld_get_shared_cache_range(&len); if (rs >= lo && rs < lo + len) return (SEL)(void *)rs;
+    uint64_t mine = inj_here(rs); if (mine) return (SEL)(void *)mine;
     @synchronized (g_lsel) { NSString *n = [g_lsel objectForKey:@(rs)]; if (n) return NSSelectorFromString(n); }
     NSString *n = rl_string(rl_c("sel_getName", 1, rs)); if (!n) return NULL; @synchronized (g_lsel) { [g_lsel setObject:n forKey:@(rs)]; } return NSSelectorFromString(n);
 }
@@ -344,7 +344,8 @@ id rl_import(uint64_t r, int keep, int owned) {
     // in both processes, so the object SpringBoard names is this very object here. No call at all.
     { extern const void *_dyld_get_shared_cache_range(size_t *length); static uint64_t lo, hi; static Class cstr; static dispatch_once_t once;
       dispatch_once(&once, ^{ size_t len = 0; lo = (uint64_t)_dyld_get_shared_cache_range(&len); hi = lo + len; cstr = object_getClass(@"constant"); });
-      if (!keep && lo && r >= lo && r + 32 <= hi && !(r & 7) && cstr && *(void **)(uintptr_t)r && object_getClass((__bridge id)(void *)r) == cstr) return (__bridge id)(void *)r; }
+      uint64_t m = inj_here(r);       // (the same object in this app)
+      if (!keep && m && m >= lo && m + 32 <= hi && !(m & 7) && cstr && *(void **)(uintptr_t)m && object_getClass((__bridge id)(void *)m) == cstr) return (__bridge id)(void *)m; }
     uint64_t rc = rl_c("object_getClass", 1, r); int k = kind_of(rc, r);
     if (k == K_CLASS) return (id)rl_local_class(r);
     if (!keep) switch (k) {
@@ -388,7 +389,7 @@ static uint64_t export_depth(id o, NSMutableArray *owned, int depth) {
     else if ([o isKindOfClass:NSString.class]) {
         NSData *d = [(NSString *)o dataUsingEncoding:NSUTF8StringEncoding]; uint64_t t; void *l = rl_scratch(d.length + 1, &t); memcpy(l, d.bytes, d.length);
         r = rl_c("CFStringCreateWithBytes", 5, 0ull, t, (uint64_t)d.length, 0x08000100ull, 0ull);
-    } else if (o == (id)kCFBooleanTrue || o == (id)kCFBooleanFalse || o == (id)kCFNull) { r = (uint64_t)(__bridge void *)o; temp = 0; }         // constants of the shared cache
+    } else if (o == (id)kCFBooleanTrue || o == (id)kCFBooleanFalse || o == (id)kCFNull) { r = inj_there((uint64_t)(__bridge void *)o); temp = 0; }         // constants of the shared cache
     else if ([o isKindOfClass:NSNumber.class]) { NSNumber *n = o; const char *ty = n.objCType;
         if (CFNumberIsFloatType((CFNumberRef)n)) r = m_arg_d(rl_class("NSNumber"), "numberWithDouble:", n.doubleValue);
         else r = rl_m_retained(rl_class("NSNumber"), ty && *ty == 'Q' ? "numberWithUnsignedLongLong:" : "numberWithLongLong:", 1, (uint64_t)n.longLongValue);

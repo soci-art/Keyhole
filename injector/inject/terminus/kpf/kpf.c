@@ -40,7 +40,7 @@ typedef struct {
 typedef struct {
     const uint8_t *data;
     size_t size;
-    KPFImage top, kernel, ane, graphics, sandbox;
+    KPFImage top, kernel, ane, graphics, sandbox, amfi;
     uint64_t highestImageDataEnd;  // below __LINKINFO
     uint64_t linkinfo;
     char *error;
@@ -181,6 +181,9 @@ static int kpf_parse(KPFContext *c, KPFResult *r) {
                     target = &c->graphics;
                 } else if (!strcmp(name, "com.apple.security.sandbox")) {
                     target = &c->sandbox;
+                } else if (!strcmp(name,
+                                   "com.apple.driver.AppleMobileFileIntegrity")) {
+                    target = &c->amfi;
                 } else if (kpf_matches_ane(name)) {
                     target = &c->ane;
                     ++aneCount;
@@ -719,48 +722,46 @@ static int kpf_ane_geometry(KPFContext *c, KPFResult *r) {
 // ---------------------------------------------------------------------------
 // process and sandbox layout
 
-// cs_enforcement_disable: the boot-arg global PE_parse_boot_argn fills at start-up:
-//   adrp/add x0, "cs_enforcement_disable" ; adrp/add x1, cs_enforcement_disable ; ...
-// Walk the instructions next to the string reference for an ADRP(+ADD) into data.
-static void kpf_cs_enforcement(KPFContext *c, KPFResult *r) {
+// AMFI's mpo_vnode_check_signature. AMFI registers a mac_policy_conf whose
+// mpc_ops is a mac_policy_ops table that is filled at run time by its start():
+//   adrp/add x16, <hook> ; movz x17, #diversity ; pacia x16, x17 ; str x16, [x8, #2432]
+// 2432 = 304 * 8 is mpo_vnode_check_signature in xnu's struct mac_policy_ops
+// (mac_policy.h). The policy name string only locates the function that fills
+// the table; the ADRP+ADD in front of that store is the hook itself.
+static void kpf_amfi_signature_hook(KPFContext *c, KPFResult *r) {
     KPFCode code;
-    if (!r || r->csEnforcementDisable) return;
-    if (kpf_code(c, &c->kernel, &code)) return;
-    const KPFSegment *text = kpf_segment(&c->kernel, "__TEXT");
-    const KPFSegment *data = kpf_segment(&c->kernel, "__DATA");
-    if (!data) data = kpf_segment(&c->kernel, "__DATA_CONST");
-    uint64_t name = find_cstring(c, text, "cs_enforcement_disable");
-    if (!name || !data) return;
-    for (size_t off = 0; off + 12 <= code.size; off += 4) {
+    if (!r || r->amfiVnodeCheckSignature || !c->amfi.present) return;
+    if (kpf_code(c, &c->amfi, &code)) return;
+    const KPFSegment *text = kpf_segment(&c->amfi, "__TEXT");
+    const KPFSegment *exec = kpf_segment(&c->amfi, "__TEXT_EXEC");
+    if (!text || !exec) return;
+    uint64_t name = find_cstring(c, text, "Apple Mobile File Integrity");
+    if (!name) return;
+    uint64_t ref = 0;
+    for (size_t off = 0; off + 8 <= code.size && !ref; off += 4) {
         uint64_t address = 0;
-        if (adrp_add(code.vmaddr + off, rd32(code.code + off),
-                     rd32(code.code + off + 4), &address) || address != name) continue;
-        uint64_t site = code.vmaddr + off;
-        for (int k = 1; k < 32; ++k) {
-            uint64_t a = site + (uint64_t)k * 4;
-            uint32_t w = insn_at(&code, a), next = insn_at(&code, a + 4);
-            uint64_t target = 0;
-            if (!adrp_add(a, w, next, &target)) {
-                if (target >= data->vmaddr && target < data->vmaddr + data->vmsize &&
-                    target + 4 <= data->vmaddr + data->vmsize) {
-                    r->csEnforcementDisable = target;
-                    return;
-                }
-                continue;
-            }
-            if (!is_adrp(w)) continue;
-            uint64_t imm21 = ((w >> 29) & 3) | (((w >> 5) & 0x7ffff) << 2);
-            uint64_t page = (a & ~0xfffull) + ((uint64_t)sext(imm21, 21) << 12);
-            if (page < data->vmaddr || page >= data->vmaddr + data->vmsize) continue;
-            for (int j = 1; j <= 3; ++j) {
-                uint32_t w2 = insn_at(&code, a + (uint64_t)j * 4);
-                if (is_add_imm64(w2) && ((w2 >> 5) & 0x1f) == (w & 0x1f)) {
-                    uint64_t exact = page + add_imm_value(w2);
-                    if (exact >= data->vmaddr && exact < data->vmaddr + data->vmsize) {
-                        r->csEnforcementDisable = exact;
-                        return;
-                    }
-                }
+        if (!adrp_add(code.vmaddr + off, rd32(code.code + off),
+                      rd32(code.code + off + 4), &address) && address == name) {
+            ref = code.vmaddr + off;
+        }
+    }
+    if (!ref) return;
+    uint64_t fs = function_start(&code, ref), fe = function_end(&code, fs);
+    if (!fs || fe <= fs) return;
+    for (uint64_t a = fs; a + 4 <= fe; a += 4) {
+        uint32_t w = insn_at(&code, a);
+        if ((w & 0xffc00000u) != 0xf9000000u) continue;       // STR Xt, [Xn, #imm]
+        if (((w >> 10) & 0xfff) * 8 != 304 * 8) continue;
+        unsigned rt = w & 0x1f;
+        for (int k = 1; k <= 10; ++k) {
+            uint64_t b = a - (uint64_t)k * 4, target = 0;
+            if (b < fs) break;
+            if (!adrp_add(b, insn_at(&code, b), insn_at(&code, b + 4),
+                          &target) &&
+                (insn_at(&code, b) & 0x1f) == rt &&
+                target >= exec->vmaddr && target < exec->vmaddr + exec->vmsize) {
+                r->amfiVnodeCheckSignature = target;
+                return;
             }
         }
     }
@@ -1099,7 +1100,7 @@ int kpf_derive(const uint8_t *kernelcache, size_t size, KPFResult *result,
     if (kpf_scratch(c, result)) return -1;
     if (kpf_ane_geometry(c, result)) return -1;
     kpf_process_layout(c, result);
-    kpf_cs_enforcement(c, result);
+    kpf_amfi_signature_hook(c, result);
 
     // Every derived address must sit inside the measured image.
     uint64_t low = result->staticKernelBase;

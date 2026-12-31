@@ -124,6 +124,7 @@ void rl_cmd_loop(void) {
                     else if ([t[0] isEqualToString:@"shotd"] && t.count > 4) rl_screenshot_display(t[1], t[2].intValue, t[3].intValue, [Docs() stringByAppendingPathComponent:[t[4] stringByAppendingString:@".png"]]);
                     else if ([t[0] isEqualToString:@"views"] && t.count > 1) cmd_views(t[1]);
                     else if ([t[0] isEqualToString:@"scenes"]) cmd_scenes();
+                    else if ([t[0] isEqualToString:@"clean"]) { extern NSString *clean_old_models(void); rl_log(@"[CMD]   %@", clean_old_models() ?: @"started"); }
                     else if ([t[0] isEqualToString:@"home"]) dispatch_async(dispatch_get_main_queue(), ^{ [UIApplication.sharedApplication performSelector:NSSelectorFromString(@"suspend")]; });       // this app to the background
                     else if ([t[0] isEqualToString:@"hooks"]) rl_log(@"[CMD]   %@", rl_hook_stats());       // calls and time per hook
                     else if ([t[0] isEqualToString:@"x"]) cmd_x(t);

@@ -138,6 +138,15 @@ static BOOL KRWIsTransientResourceError(NSError *error) {
     return NO;
 }
 
+// [ext] The ANE framework of the early 27.0 betas (24A5380h) reports the pinned
+// post-store reject, status 1 at load stage 4, with the general code 6: the
+// two values are only in the text, "Program load failure (0x10004)".
+BOOL KRWIsUnkeyedPostStoreReject(NSError *error) {
+    return [error.domain isEqualToString:@"com.apple.appleneuralengine"] &&
+        error.code == 6 &&
+        [error.localizedDescription containsString:@"(0x10004)"];
+}
+
 static BOOL KRWIsReadPostStoreReject(NSError *error) {
     // Accept this reject only after the caller verifies and restores the relay.
     return [error.domain isEqualToString:@"com.apple.appleneuralengine"] &&
@@ -146,6 +155,34 @@ static BOOL KRWIsReadPostStoreReject(NSError *error) {
         [error.userInfo[@"_ANEErrorUnderlyingStatus"] unsignedIntValue] == 2 &&
         [error.userInfo[@"_ANEErrorLoadStage"] isKindOfClass:NSNumber.class] &&
         [error.userInfo[@"_ANEErrorLoadStage"] unsignedIntValue] == 4;
+}
+
+// [ext] aned keeps a patched copy of every model it loads with a statistics
+// mask, in a directory of its own named after the model's path, and leaves it
+// there after the unload: hundreds of MB for one session. The models of a session
+// are remembered and purged once the kernel session is over.
+static NSMutableArray *gKRWLoadedModels; static id gKRWPurgeClient;
+static void KRWRememberModel(id client, id model) {
+    if (!model) return;
+    @synchronized (KRWModelLoadResult.class) {
+        if (!gKRWLoadedModels) gKRWLoadedModels = [NSMutableArray array];
+        gKRWPurgeClient = client;
+        [gKRWLoadedModels addObject:model];
+    }
+}
+NSUInteger KRWExtPurgeLoadedModels(void) {
+    NSArray *models = nil; id client = nil;
+    @synchronized (KRWModelLoadResult.class) {
+        models = gKRWLoadedModels; client = gKRWPurgeClient;
+        gKRWLoadedModels = nil; gKRWPurgeClient = nil;
+    }
+    SEL purge = NSSelectorFromString(@"purgeCompiledModel:");
+    if (![client respondsToSelector:purge]) return 0;
+    for (id model in models) @autoreleasepool {
+        @try { ((void (*)(id, SEL, id))objc_msgSend)(client, purge, model); }
+        @catch (__unused NSException *exception) { }
+    }
+    return models.count;
 }
 
 static void KRWRemoveHeldObject(NSMutableArray *objects, id object) {
@@ -739,6 +776,7 @@ static NSString *KRWExtDeviceCloneArchitecture(void) {
                 25, @"failed to create compiler-clone model");
             continue;
         }
+        KRWRememberModel(_client, compileModel);  // [ext]
         compileError = nil;
         BOOL compiled = ((BOOL (*)(id, SEL, id, NSDictionary *,
                                    unsigned int, NSError **))objc_msgSend)(
@@ -801,6 +839,7 @@ static NSString *KRWExtDeviceCloneArchitecture(void) {
     }
 
     [_heldObjects addObjectsFromArray:@[packageURL, model, options, data]];
+    KRWRememberModel(_client, model);  // [ext]
     NSError *loadError = nil;
     NSException *caught = nil;
     uint64_t programHandle = 0;
@@ -823,6 +862,7 @@ static NSString *KRWExtDeviceCloneArchitecture(void) {
             &programHandle, &numInputs, &numOutputs);
         if (loaded || caught ||
             !KRWIsTransientResourceError(loadError) ||
+            KRWIsUnkeyedPostStoreReject(loadError) ||
             attempt == KRWLoadRetryLimit) {
             break;
         }
@@ -938,6 +978,7 @@ static NSString *KRWExtDeviceCloneArchitecture(void) {
             // mapped-store visibility window; rejected models are released
             // immediately below.
             [_heldObjects addObjectsFromArray:@[url, model, options, data]];
+            KRWRememberModel(_client, model);  // [ext]
 
             NSError *loadError = nil;
             BOOL loaded = NO;
@@ -963,6 +1004,7 @@ static NSString *KRWExtDeviceCloneArchitecture(void) {
                 }
                 if (loaded || caught ||
                     !KRWIsTransientResourceError(loadError) ||
+                    KRWIsUnkeyedPostStoreReject(loadError) ||
                     attempt == KRWLoadRetryLimit) {
                     break;
                 }

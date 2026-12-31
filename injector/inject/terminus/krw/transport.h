@@ -37,4 +37,8 @@ typedef NS_ENUM(NSUInteger, KRWModelOperation) {
 
 @end
 
+// [ext] see transport.m
+BOOL KRWIsUnkeyedPostStoreReject(NSError * _Nullable error);
+NSUInteger KRWExtPurgeLoadedModels(void);
+
 NS_ASSUME_NONNULL_END

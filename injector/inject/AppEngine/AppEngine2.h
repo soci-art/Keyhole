@@ -27,13 +27,16 @@
 #define g_rl_ready ae2_g_rl_ready
 #define g_slow_to_ ae2_g_slow_to_
 #define g_test_abort_next ae2_g_test_abort_next
+#define inj_delta ae2_inj_delta
 #define inj_discover ae2_inj_discover
+#define inj_here ae2_inj_here
 #define inj_offsets_t ae2_inj_offsets_t
 #define inj_sign ae2_inj_sign
 #define inj_signer_selftest ae2_inj_signer_selftest
 #define inj_state_flags ae2_inj_state_flags
 #define inj_target_alive ae2_inj_target_alive
 #define inj_target_bundle ae2_inj_target_bundle
+#define inj_there ae2_inj_there
 #define inject_app_channel ae2_inject_app_channel
 #define inject_bootstrap ae2_inject_bootstrap
 #define inject_local ae2_inject_local
@@ -51,6 +54,7 @@
 #define pump_frame ae2_pump_frame
 #define pump_invoking ae2_pump_invoking
 #define pump_local_create ae2_pump_local_create
+#define pump_own ae2_pump_own
 #define pump_ret ae2_pump_ret
 #define pump_run ae2_pump_run
 #define pump_scratch ae2_pump_scratch

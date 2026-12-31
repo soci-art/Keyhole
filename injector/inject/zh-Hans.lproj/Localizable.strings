@@ -101,3 +101,8 @@
 "Tweaks for apps come from the Sources tab." = "应用插件可在“源”标签页获取。";
 "With tweaks" = "有插件的应用";
 "running" = "运行中";
+
+"Clean up" = "清理";
+"Tap Inject first: SpringBoard starts the cleanup." = "请先点击注入：清理由 SpringBoard 启动。";
+"This iOS version has no such cleanup." = "此 iOS 版本没有这项清理功能。";
+"iOS deletes the files that earlier injections left in System Data. This can take several minutes." = "iOS 会删除之前注入时留在“系统数据”中的文件，可能需要几分钟。";
