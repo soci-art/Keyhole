@@ -40,8 +40,10 @@
 #define inject_app_channel ae3_inject_app_channel
 #define inject_bootstrap ae3_inject_bootstrap
 #define inject_local ae3_inject_local
+#define inject_resting ae3_inject_resting
 #define inject_set_target ae3_inject_set_target
 #define inject_target_phase2 ae3_inject_target_phase2
+#define inject_timer_handler ae3_inject_timer_handler
 #define pump_begin ae3_pump_begin
 #define pump_build ae3_pump_build
 #define pump_call ae3_pump_call
@@ -129,8 +131,6 @@
 #define rl_leftovers ae3_rl_leftovers
 #define rl_leftovers_clean ae3_rl_leftovers_clean
 #define rl_load_dylib ae3_rl_load_dylib
-#define rl_probe_dylib ae3_rl_probe_dylib
-#define rl_exec_test ae3_rl_exec_test
 #define rl_local_class ae3_rl_local_class
 #define rl_local_invoke ae3_rl_local_invoke
 #define rl_local_method ae3_rl_local_method
@@ -165,6 +165,7 @@
 #define rl_remote_class ae3_rl_remote_class
 #define rl_remote_class_is_standin ae3_rl_remote_class_is_standin
 #define rl_remote_class_is_tweak ae3_rl_remote_class_is_tweak
+#define rl_sb_entitlements ae3_rl_sb_entitlements
 #define rl_scratch ae3_rl_scratch
 #define rl_screenshot ae3_rl_screenshot
 #define rl_screenshot_display ae3_rl_screenshot_display

@@ -19,15 +19,16 @@ extern void app_log(const char *line);
 #define ENGINE(n) \
     extern void ae##n##_inject_set_target(NSString *, NSString *, NSString *, int); extern int ae##n##_inject_bootstrap(void), ae##n##_inject_app_channel(void), ae##n##_rl_start(void), ae##n##_g_rl_ready, ae##n##_g_inj_armed; \
     extern void ae##n##_script_set_active(NSString *, BOOL); extern BOOL ae##n##_script_is_running(NSString *); extern NSString *ae##n##_script_eval(NSString *), *ae##n##_rl_hook_stats(void); extern dispatch_queue_t ae##n##_rl_tweak_queue(void); extern int ae##n##_inj_target_alive(void); \
-    extern int ae##n##_rl_load_dylib(const char *, char *, size_t), ae##n##_rl_probe_dylib(const char *, char *, size_t), ae##n##_rl_exec_test(char *, size_t);
+    extern int ae##n##_rl_load_dylib(const char *, char *, size_t), ae##n##_rl_sb_entitlements(char *, size_t);
 ENGINE(1) ENGINE(2) ENGINE(3)
 typedef struct {
     void (*set_target)(NSString *, NSString *, NSString *, int); int (*bootstrap)(void), (*channel)(void), (*start)(void), *ready, *armed;
     void (*set_active)(NSString *, BOOL); BOOL (*is_running)(NSString *); NSString *(*eval)(NSString *), *(*stats)(void); int (*alive)(void);
-    int (*load_dylib)(const char *, char *, size_t), (*probe_dylib)(const char *, char *, size_t), (*exec_test)(char *, size_t);
+    int (*load_dylib)(const char *, char *, size_t);
+    int (*sb_ent)(char *, size_t);
     __unsafe_unretained NSString *bundle; int used;
 } engine;
-#define E(n) { ae##n##_inject_set_target, ae##n##_inject_bootstrap, ae##n##_inject_app_channel, ae##n##_rl_start, &ae##n##_g_rl_ready, &ae##n##_g_inj_armed, ae##n##_script_set_active, ae##n##_script_is_running, ae##n##_script_eval, ae##n##_rl_hook_stats, ae##n##_inj_target_alive, ae##n##_rl_load_dylib, ae##n##_rl_probe_dylib, ae##n##_rl_exec_test, nil, 0 }
+#define E(n) { ae##n##_inject_set_target, ae##n##_inject_bootstrap, ae##n##_inject_app_channel, ae##n##_rl_start, &ae##n##_g_rl_ready, &ae##n##_g_inj_armed, ae##n##_script_set_active, ae##n##_script_is_running, ae##n##_script_eval, ae##n##_rl_hook_stats, ae##n##_inj_target_alive, ae##n##_rl_load_dylib, ae##n##_rl_sb_entitlements, nil, 0 }
 static engine gE[] = { E(1), E(2), E(3) };
 enum { NE = sizeof gE / sizeof *gE };
 static engine *gNow; static BOOL gBusy;
@@ -75,8 +76,6 @@ static int is_arm64e(NSString *file) {      // apps from the App Store are arm64
 
 // ---------------- entering an app ----------------
 static NSString *gCopyFrom, *gCopyTo; static NSArray<NSString *> *gCopyNames;
-static int gMacOff;
-static void restore_part(void) { if (gMacOff) { int rr = fc_mac_restore(); app_log([[NSString stringWithFormat:@"[APPS] mac: AMFI entry restored -> %d", rr] UTF8String]); gMacOff = 0; } }
 static void kernel_part(void) {
     // runs with the data volume read-write sandbox extension: put the chosen dylibs in the app's tmp
     if (gCopyTo.length && gCopyNames.count) {
@@ -90,7 +89,6 @@ static void kernel_part(void) {
         }
     }
     int r = gNow->bootstrap(); app_log(r == 2 ? "[APPS] the app's threads are prepared" : "[APPS] the app could not be prepared");
-    gMacOff = 1;
 }
 static NSString *enter(NSString *bundle) {
     if (!g_rl_ready) return T(@"Tap Inject on the Log tab first.");
@@ -109,6 +107,7 @@ static NSString *enter(NSString *bundle) {
     rl_log(@"[APPS] entering %@ (%@, pid %d, %s)", a.name, bundle, pid_of(bundle), e64 ? "arm64e" : "arm64");
     e->used = 1; gNow = e; e->bundle = CFBridgingRelease(CFRetain((__bridge CFTypeRef)[bundle copy])); static NSMutableArray *kept; if (!kept) kept = [NSMutableArray array]; [kept addObject:e->bundle];
     e->set_target(a.executable, bundle, a.container, e64); *e->armed = 0;
+    { char b[512] = {0}; e->sb_ent(b, sizeof b); rl_log(@"[APPS] SpringBoard entitlements: %s", b); }
     // The app stands still while its threads are looked at: a thread that ends in that time leaves freed memory behind, and
     // reading that is a kernel panic (three of them on 31 Dec 2026, in apps that had just been started).
     int pid = pid_of(bundle); if (!pid || (int)rl_c("kill", 2, (uint64_t)pid, (uint64_t)SIGSTOP)) { e->used = 0; e->bundle = nil; return T(@"The app could not be prepared, see the Log tab. Close it, open it again and try once more."); }
@@ -120,20 +119,12 @@ static NSString *enter(NSString *bundle) {
     if (!*e->armed) { e->used = 0; e->bundle = nil; return T(@"The app could not be prepared, see the Log tab. Close it, open it again and try once more."); }
     open_app(bundle, NO);           // its threads run again and one of them calls in
     if (e->channel() || e->start()) return T(@"No connection to the app, see the Log tab. Close the app and try again.");
-    { char xbuf[256] = {0}; e->exec_test(xbuf, sizeof xbuf); rl_log(@"[APPS] exec test: %s", xbuf); }
-    for (NSString *n in dylibs) {
-        NSString *path = [gCopyTo stringByAppendingPathComponent:n];
-        char pbuf[600] = {0};
-        e->probe_dylib(path.UTF8String, pbuf, sizeof pbuf);
-        rl_log(@"[APPS] probe %@: %s", n, pbuf);
-    }
     for (NSString *n in dylibs) {
         NSString *path = [gCopyTo stringByAppendingPathComponent:n];
         char err[256] = {0};
         int r = e->load_dylib(path.UTF8String, err, sizeof err);
         rl_log(@"[APPS] dlopen %@ in %@: %@", n, a.name, r == 0 ? @"ok" : [NSString stringWithFormat:@"failed: %s", err]);
     }
-    if (gMacOff) kernel_run(restore_part);
     rl_log(@"[APPS] === %lu dylib(s) loaded in %@ ===", (unsigned long)dylibs.count, a.name); return nil;
 }
 void app_inject(NSString *bundle, void (^done)(NSString *)) {

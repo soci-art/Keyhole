@@ -20,5 +20,3 @@ uint64_t fc_task(void);                                         // this process'
 // live = the owner may change the field at once (no read-back check).
 int fc_kwrite64(const char *what, uint64_t address, uint64_t value, int live);
 int kernel_selftest(void);                                      // launch argument "ktest": session, sandbox extensions, timed reads
-int fc_mac_disable(void);                                       // clear AMFI's entry in mac_policy_list (its hooks are skipped while NULL)
-int fc_mac_restore(void);                                       // put AMFI's mpc pointer back
