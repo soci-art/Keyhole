@@ -88,10 +88,12 @@ static int pt_walk(uint64_t va, uint64_t *slot, uint64_t *entry) {
     if (fc_kread(live, &tte, 8) || fc_kread(live + 8, &ttep, 8)) return -2;
     if (!kptr(tte) || !ttep) return -3;
     uint64_t delta = tte - ttep, table = tte;
+    L(@"[K] amfi pt: kpm 0x%llx tte 0x%llx ttep 0x%llx delta 0x%llx", live, tte, ttep, delta);
     for (int level = 1; level <= 3; level++) {
         unsigned shift = level == 1 ? 36 : level == 2 ? 25 : 14;
         uint64_t at = table + ((va >> shift) & 0x7ff) * 8, e = 0;
         if (fc_kread(at, &e, 8)) return -4;
+        L(@"[K] amfi pt L%d idx 0x%x at 0x%llx -> %016llx", level, (unsigned)((va >> shift) & 0x7ff), at, e);
         if (!(e & 1)) return -5;
         if (level == 3) { *slot = at; *entry = e; return 0; }
         if ((e & 3) == 1) return -6;                    // block mapping: no L3 entry
