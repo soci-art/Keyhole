@@ -109,6 +109,7 @@ static void ptov_scan(uint64_t tte, uint64_t ttep) {
             uint64_t pa = *(uint64_t *)(buf + off), va = *(uint64_t *)(buf + off + 8), len = *(uint64_t *)(buf + off + 16);
             if (!ptov_shape(pa, va, len)) continue;
             seen++;
+            L(@"[K] amfi ptov cand @0x%llx: pa 0x%llx va 0x%llx len 0x%llx", base + off, pa, va, len);
             if (ttep < pa || ttep >= pa + len || ttep - pa + va != tte) continue;
             for (int i = 0; i < 8 && off + 24 * (i + 1) <= got; i++) {
                 uint64_t p = *(uint64_t *)(buf + off + 24 * i), v = *(uint64_t *)(buf + off + 24 * i + 8), l = *(uint64_t *)(buf + off + 24 * i + 16);
