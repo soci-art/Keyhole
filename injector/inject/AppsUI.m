@@ -76,6 +76,15 @@ static NSString *arch_name(int a) { return a == 0 ? @"arm64" : a == 1 ? @"arm64e
         dylib_set_selected(self->_app.bundle, self->_selected); }] forControlEvents:UIControlEventValueChanged];
     cell.accessoryView = sw; return cell;
 }
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tv trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
+    if (ip.section != 0 || !_dylibs.count) return nil;
+    NSString *name = _dylibs[ip.row];
+    UIContextualAction *del = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:T(@"Delete") handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
+        dylib_delete(name); [self->_selected removeObject:name]; dylib_set_selected(self->_app.bundle, self->_selected);
+        [self reload]; done(YES);
+    }];
+    return [UISwipeActionsConfiguration configurationWithActions:@[del]];
+}
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
     if (ip.section == 0) return;
