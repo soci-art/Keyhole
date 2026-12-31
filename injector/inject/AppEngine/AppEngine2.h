@@ -165,7 +165,6 @@
 #define rl_remote_class ae2_rl_remote_class
 #define rl_remote_class_is_standin ae2_rl_remote_class_is_standin
 #define rl_remote_class_is_tweak ae2_rl_remote_class_is_tweak
-#define rl_sb_entitlements ae2_rl_sb_entitlements
 #define rl_scratch ae2_rl_scratch
 #define rl_screenshot ae2_rl_screenshot
 #define rl_screenshot_display ae2_rl_screenshot_display

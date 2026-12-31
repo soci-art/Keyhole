@@ -1,12 +1,14 @@
 //  AppInject.m - see AppInject.h.
 #import "AppInject.h"
 #include <signal.h>
+#include <string.h>
 #import "Bridge.h"
 #import "Kernel.h"
 #import "Prefs.h"
 #import "Script.h"
 #import "Sources.h"
 #import "DylibStore.h"
+#include "Pump.h"
 #include <mach-o/fat.h>
 #include <mach-o/loader.h>
 #include <objc/message.h>
@@ -19,17 +21,41 @@ extern void app_log(const char *line);
 #define ENGINE(n) \
     extern void ae##n##_inject_set_target(NSString *, NSString *, NSString *, int); extern int ae##n##_inject_bootstrap(void), ae##n##_inject_app_channel(void), ae##n##_rl_start(void), ae##n##_g_rl_ready, ae##n##_g_inj_armed; \
     extern void ae##n##_script_set_active(NSString *, BOOL); extern BOOL ae##n##_script_is_running(NSString *); extern NSString *ae##n##_script_eval(NSString *), *ae##n##_rl_hook_stats(void); extern dispatch_queue_t ae##n##_rl_tweak_queue(void); extern int ae##n##_inj_target_alive(void); \
-    extern int ae##n##_rl_load_dylib(const char *, char *, size_t), ae##n##_rl_sb_entitlements(char *, size_t);
+    extern int ae##n##_rl_load_dylib(const char *, char *, size_t);
 ENGINE(1) ENGINE(2) ENGINE(3)
 typedef struct {
     void (*set_target)(NSString *, NSString *, NSString *, int); int (*bootstrap)(void), (*channel)(void), (*start)(void), *ready, *armed;
     void (*set_active)(NSString *, BOOL); BOOL (*is_running)(NSString *); NSString *(*eval)(NSString *), *(*stats)(void); int (*alive)(void);
     int (*load_dylib)(const char *, char *, size_t);
-    int (*sb_ent)(char *, size_t);
     __unsafe_unretained NSString *bundle; int used;
 } engine;
-#define E(n) { ae##n##_inject_set_target, ae##n##_inject_bootstrap, ae##n##_inject_app_channel, ae##n##_rl_start, &ae##n##_g_rl_ready, &ae##n##_g_inj_armed, ae##n##_script_set_active, ae##n##_script_is_running, ae##n##_script_eval, ae##n##_rl_hook_stats, ae##n##_inj_target_alive, ae##n##_rl_load_dylib, ae##n##_rl_sb_entitlements, nil, 0 }
+#define E(n) { ae##n##_inject_set_target, ae##n##_inject_bootstrap, ae##n##_inject_app_channel, ae##n##_rl_start, &ae##n##_g_rl_ready, &ae##n##_g_inj_armed, ae##n##_script_set_active, ae##n##_script_is_running, ae##n##_script_eval, ae##n##_rl_hook_stats, ae##n##_inj_target_alive, ae##n##_rl_load_dylib, nil, 0 }
 static engine gE[] = { E(1), E(2), E(3) };
+
+// Read-only question about SpringBoard (the process the bootstrap built the call pump in): does it carry any of
+// the AMFI entitlements that let a process load a trust cache or allow a cdhash to execute? csops runs inside
+// SpringBoard on its own pid (the plain, non-engine pump is the one inject_bootstrap() built). Nothing is written
+// outside the shared scratch file.
+extern Pump g_pumpA; extern uint64_t g_inj_sbpid;
+extern int csops(pid_t pid, unsigned int ops, void *addr, size_t size);
+static void sb_entitlements(void) {
+    const size_t N = 0x8000; uint64_t t = 0;
+    char *own = pump_scratch(&g_pumpA, N, &t);
+    if (!own) { rl_log(@"[APPS] SpringBoard entitlements: the SpringBoard pump is not up"); return; }
+    uint64_t fn = pump_fn("csops");
+    if (!fn) { rl_log(@"[APPS] SpringBoard entitlements: csops is not exported"); return; }
+    memset(own, 0, N); int r0 = (int)pump_call(&g_pumpA, fn, 4, g_inj_sbpid, 0ull, t, 4ull);
+    uint32_t fl = *(uint32_t *)own;
+    memset(own, 0, N); int r = (int)pump_call(&g_pumpA, fn, 4, g_inj_sbpid, 7ull, t, (uint64_t)(N - 1));
+    if (r) { rl_log(@"[APPS] SpringBoard entitlements: csops status %d flags 0x%x; blob returned %d", r0, fl, r); return; }
+    NSString *blob = [[NSString alloc] initWithBytes:own length:strnlen(own, 1200) encoding:NSUTF8StringEncoding];
+    rl_log(@"[APPS] sb: entitlements blob (first 1200 chars): %@", blob ?: @"(not utf8)");
+    static const char *keys[] = { "can-load-trust-cache", "can-execute-cdhash", "can-check-trust-cache",
+                                  "dynamic-codesigning", "get-task-allow", "oop-jit", "platform-application", "task_for_pid" };
+    NSMutableString *s = [NSMutableString stringWithFormat:@"csops status %d flags 0x%x;", r0, fl];
+    for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) [s appendFormat:@" %s=%s", keys[i], strstr(own, keys[i]) ? "yes" : "no"];
+    rl_log(@"[APPS] SpringBoard entitlements: %@", s);
+}
 enum { NE = sizeof gE / sizeof *gE };
 static engine *gNow; static BOOL gBusy;
 static engine *engine_of(NSString *bundle) { for (int i = 0; i < NE; i++) if (gE[i].bundle && *gE[i].ready && [gE[i].bundle isEqualToString:bundle] && gE[i].alive()) return &gE[i]; return NULL; }
@@ -107,7 +133,7 @@ static NSString *enter(NSString *bundle) {
     rl_log(@"[APPS] entering %@ (%@, pid %d, %s)", a.name, bundle, pid_of(bundle), e64 ? "arm64e" : "arm64");
     e->used = 1; gNow = e; e->bundle = CFBridgingRelease(CFRetain((__bridge CFTypeRef)[bundle copy])); static NSMutableArray *kept; if (!kept) kept = [NSMutableArray array]; [kept addObject:e->bundle];
     e->set_target(a.executable, bundle, a.container, e64); *e->armed = 0;
-    { char b[512] = {0}; e->sb_ent(b, sizeof b); rl_log(@"[APPS] SpringBoard entitlements: %s", b); }
+    sb_entitlements();
     // The app stands still while its threads are looked at: a thread that ends in that time leaves freed memory behind, and
     // reading that is a kernel panic (three of them on 31 Dec 2026, in apps that had just been started).
     int pid = pid_of(bundle); if (!pid || (int)rl_c("kill", 2, (uint64_t)pid, (uint64_t)SIGSTOP)) { e->used = 0; e->bundle = nil; return T(@"The app could not be prepared, see the Log tab. Close it, open it again and try once more."); }
