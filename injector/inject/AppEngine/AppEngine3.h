@@ -130,6 +130,7 @@
 #define rl_leftovers_clean ae3_rl_leftovers_clean
 #define rl_load_dylib ae3_rl_load_dylib
 #define rl_probe_dylib ae3_rl_probe_dylib
+#define rl_exec_test ae3_rl_exec_test
 #define rl_local_class ae3_rl_local_class
 #define rl_local_invoke ae3_rl_local_invoke
 #define rl_local_method ae3_rl_local_method

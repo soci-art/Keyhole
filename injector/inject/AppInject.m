@@ -19,15 +19,15 @@ extern void app_log(const char *line);
 #define ENGINE(n) \
     extern void ae##n##_inject_set_target(NSString *, NSString *, NSString *, int); extern int ae##n##_inject_bootstrap(void), ae##n##_inject_app_channel(void), ae##n##_rl_start(void), ae##n##_g_rl_ready, ae##n##_g_inj_armed; \
     extern void ae##n##_script_set_active(NSString *, BOOL); extern BOOL ae##n##_script_is_running(NSString *); extern NSString *ae##n##_script_eval(NSString *), *ae##n##_rl_hook_stats(void); extern dispatch_queue_t ae##n##_rl_tweak_queue(void); extern int ae##n##_inj_target_alive(void); \
-    extern int ae##n##_rl_load_dylib(const char *, char *, size_t), ae##n##_rl_probe_dylib(const char *, char *, size_t);
+    extern int ae##n##_rl_load_dylib(const char *, char *, size_t), ae##n##_rl_probe_dylib(const char *, char *, size_t), ae##n##_rl_exec_test(char *, size_t);
 ENGINE(1) ENGINE(2) ENGINE(3)
 typedef struct {
     void (*set_target)(NSString *, NSString *, NSString *, int); int (*bootstrap)(void), (*channel)(void), (*start)(void), *ready, *armed;
     void (*set_active)(NSString *, BOOL); BOOL (*is_running)(NSString *); NSString *(*eval)(NSString *), *(*stats)(void); int (*alive)(void);
-    int (*load_dylib)(const char *, char *, size_t), (*probe_dylib)(const char *, char *, size_t);
+    int (*load_dylib)(const char *, char *, size_t), (*probe_dylib)(const char *, char *, size_t), (*exec_test)(char *, size_t);
     __unsafe_unretained NSString *bundle; int used;
 } engine;
-#define E(n) { ae##n##_inject_set_target, ae##n##_inject_bootstrap, ae##n##_inject_app_channel, ae##n##_rl_start, &ae##n##_g_rl_ready, &ae##n##_g_inj_armed, ae##n##_script_set_active, ae##n##_script_is_running, ae##n##_script_eval, ae##n##_rl_hook_stats, ae##n##_inj_target_alive, ae##n##_rl_load_dylib, ae##n##_rl_probe_dylib, nil, 0 }
+#define E(n) { ae##n##_inject_set_target, ae##n##_inject_bootstrap, ae##n##_inject_app_channel, ae##n##_rl_start, &ae##n##_g_rl_ready, &ae##n##_g_inj_armed, ae##n##_script_set_active, ae##n##_script_is_running, ae##n##_script_eval, ae##n##_rl_hook_stats, ae##n##_inj_target_alive, ae##n##_rl_load_dylib, ae##n##_rl_probe_dylib, ae##n##_rl_exec_test, nil, 0 }
 static engine gE[] = { E(1), E(2), E(3) };
 enum { NE = sizeof gE / sizeof *gE };
 static engine *gNow; static BOOL gBusy;
@@ -120,6 +120,7 @@ static NSString *enter(NSString *bundle) {
     if (!*e->armed) { e->used = 0; e->bundle = nil; return T(@"The app could not be prepared, see the Log tab. Close it, open it again and try once more."); }
     open_app(bundle, NO);           // its threads run again and one of them calls in
     if (e->channel() || e->start()) return T(@"No connection to the app, see the Log tab. Close the app and try again.");
+    { char xbuf[256] = {0}; e->exec_test(xbuf, sizeof xbuf); rl_log(@"[APPS] exec test: %s", xbuf); }
     for (NSString *n in dylibs) {
         NSString *path = [gCopyTo stringByAppendingPathComponent:n];
         char pbuf[600] = {0};

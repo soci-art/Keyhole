@@ -47,3 +47,17 @@ int rl_probe_dylib(const char *path, char *out, size_t outlen) {
              fm, fe, strerror(fe), am, ae, strerror(ae));
     return r;
 }
+
+// Can the target run code we bring? A 0x4000-byte RWX page, two instructions (mov w0, #42 ; ret),
+// called and freed. This is the first step of a loader of our own (C).
+int rl_exec_test(char *out, size_t outlen) {
+    void *p = mmap(NULL, 0x4000, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) { snprintf(out, outlen, "mmap failed errno %d (%s)", errno, strerror(errno)); return -1; }
+    const uint32_t code[] = { 0x52800540u, 0xd65f03c0u };      // mov w0, #42 ; ret
+    memcpy(p, code, sizeof code);
+    __builtin___clear_cache((char *)p, (char *)p + sizeof code);
+    int r = ((int (*)(void))p)();
+    munmap(p, 0x4000);
+    snprintf(out, outlen, "rwx code returned %d (want 42)", r);
+    return r;
+}
