@@ -96,8 +96,9 @@ int fc_cs_debug(pid_t pid) {
     uint64_t raw = 0;
     if (fc_kread(p + gLayout.procROOffset, &raw, 8)) return -1;
     uint64_t ro = fc_strip(raw);
-    uint8_t buf[0x100];
+    uint8_t buf[0x200];
     if (fc_kread(ro, buf, sizeof buf)) return -1;
+    for (int i = 0; i < 32; i++) L(@"[K] proc_ro[%d]: 0x%llx", i, *(uint64_t *)(buf + i * 8));
     uint32_t old = *(uint32_t *)(buf + 0x24), want = old | 0x10000000u;
     L(@"[K] csflags: pid %d proc 0x%llx ro 0x%llx raw 0x%llx: 0x%08x", pid, p, ro, raw, old);
     if (want == old) return 0;
@@ -109,7 +110,10 @@ int fc_cs_debug(pid_t pid) {
         if (fc_kwrite64("csflags copy", base + i, *(uint64_t *)(buf + i), 0)) return -1;
     if (fc_kwrite64("p_proc_ro", p + gLayout.procROOffset, base, 0)) return -1;
     gSavedRO = raw; gSavedProc = p; gSavedPid = pid;
-    L(@"[K] csflags: pid %d p_proc_ro 0x%llx -> 0x%llx (flags 0x%08x -> 0x%08x)", pid, raw, base, old, want);
+    uint64_t chk = 0; uint32_t chkFlags = 0;
+    fc_kread(p + gLayout.procROOffset, &chk, 8);
+    fc_kread(fc_strip(chk) + 0x24, &chkFlags, 4);
+    L(@"[K] csflags: pid %d p_proc_ro 0x%llx -> 0x%llx (flags 0x%08x -> 0x%08x); reads back 0x%llx flags 0x%08x", pid, raw, base, old, want, chk, chkFlags);
     return 0;
 }
 int fc_cs_restore(pid_t pid) {
