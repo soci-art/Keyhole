@@ -94,9 +94,14 @@ static int ptov_shape(uint64_t pa, uint64_t va, uint64_t len) {
 static void ptov_scan(uint64_t tte, uint64_t ttep) {
     // SECURITY_READ_ONLY_LATE sits in __DATA,__const (libkern/section_keywords.h), so scan __DATA first and
     // __DATA_CONST second; the scan stops after the first entry that maps the root table pair.
-    static const uint64_t seg[2][2] = { { 0xfffffff00ad70000ull, 0x28000ull }, { 0xfffffff007bc8000ull, 0xd4000ull } };
+    static const uint64_t seg[4][2] = {
+        { 0xfffffff00ad70000ull, 0xd4000ull },   // __DATA (vmsize; most of it zero in the file, filled at boot)
+        { 0xfffffff00ad1c000ull, 0x4c000ull },   // __DATA_SPTM
+        { 0xfffffff007bc8000ull, 0xd4000ull },   // __DATA_CONST
+        { 0xfffffff00ae44000ull, 0x48000ull },   // __BOOTDATA
+    };
     if (gPtovN) return;
-    for (int s = 0; s < 2 && !gPtovN; s++) {
+    for (int s = 0; s < 4 && !gPtovN; s++) {
         uint64_t base = seg[s][0] + gInfo.kernelSlide, size = seg[s][1];
         uint8_t *buf = malloc((size_t)size);
         if (!buf) return;
