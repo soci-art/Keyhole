@@ -104,7 +104,8 @@ int fc_mac_disable(void) {
     uint64_t hook = krw_amfi_vnode_check_signature();
     if (!hook) { L(@"[K] mac: no AMFI hook from kpf"); return -1; }
     hook += gInfo.kernelSlide;
-    static const uint64_t segs[2][2] = { { 0xfffffff00ad1c000ull, 0x264000ull }, { 0xfffffff007bc8000ull, 0x548000ull } };
+    // the kernel image's own segments: the top-level fileset ranges have holes that are not mapped
+    static const uint64_t segs[2][2] = { { 0xfffffff00ad70000ull, 0xd4000ull }, { 0xfffffff007bc8000ull, 0xd4000ull } };
     for (int s = 0; s < 2 && !gMacSlotAddr; s++) {
         uint64_t base = segs[s][0] + gInfo.kernelSlide, size = segs[s][1];
         uint8_t *buf = malloc((size_t)size);
