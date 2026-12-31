@@ -197,7 +197,8 @@ BOOL krw_process_layout(KRWProcessLayout *layout) {
     @try {
         NSString *machine = SysctlText("hw.machine") ?: @"";
         NSString *build = KRWExtKernelBuild(SysctlText("kern.osversion")) ?: @"";
-        NSString *key = [NSString stringWithFormat:@"%@-%@-%zu", machine, build,
+        // r2: bump when the meaning of a KPFResult field changes (sizeof stays the same)
+        NSString *key = [NSString stringWithFormat:@"%@-%@-%zu-r2", machine, build,
             sizeof(KPFResult)];
         if (![key isEqualToString:resultKey]) {
             NSURL *caches = [NSFileManager.defaultManager
