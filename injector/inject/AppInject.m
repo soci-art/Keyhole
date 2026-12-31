@@ -34,11 +34,11 @@ typedef struct {
 static engine gE[] = { E(1), E(2), E(3) };
 
 // Read-only question about SpringBoard (the process the bootstrap built the call pump in): does it carry any of
-// the AMFI entitlements that let a process load a trust cache or allow a cdhash to execute? csops runs inside
-// SpringBoard on its own pid (the plain, non-engine pump is the one inject_bootstrap() built). Nothing is written
-// outside the shared scratch file.
+// the AMFI entitlements that let a process load a trust cache or allow a cdhash to execute? SecTask is asked inside
+// SpringBoard (the plain, non-engine pump is the one inject_bootstrap() built), and the whole entitlement list is
+// dumped as well. Nothing is written outside the shared scratch file. (The csops op sweep of the previous build is
+// gone: it was what took SpringBoard down.)
 extern Pump g_pumpA; extern uint64_t g_inj_sbpid;
-extern int csops(pid_t pid, unsigned int ops, void *addr, size_t size);
 static int sb_has_entitlement(const char *key, uint64_t task) {
     uint64_t mkstr = pump_fn("CFStringCreateWithCString"), cpv = pump_fn("SecTaskCopyValueForEntitlement");
     if (!mkstr || !cpv || !task) return -1;
@@ -49,9 +49,6 @@ static int sb_has_entitlement(const char *key, uint64_t task) {
     return v ? 1 : 0;                                                          // a boolean entitlement is kCFBooleanTrue; absent is NULL
 }
 static void sb_entitlements(void) {
-    const size_t N = 0x8000; uint64_t t = 0;
-    char *own = pump_scratch(&g_pumpA, N, &t);
-    if (!own) { rl_log(@"[APPS] SpringBoard entitlements: the SpringBoard pump is not up"); return; }
     uint64_t mk = pump_fn("SecTaskCreateFromSelf");
     if (!mk) { dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_NOW); mk = pump_fn("SecTaskCreateFromSelf"); }
     if (!mk) { rl_log(@"[APPS] SpringBoard entitlements: SecTaskCreateFromSelf is not available"); return; }
@@ -65,21 +62,31 @@ static void sb_entitlements(void) {
     NSMutableString *s = [NSMutableString string];
     for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) [s appendFormat:@" %s=%d", keys[i], sb_has_entitlement(keys[i], task)];
     rl_log(@"[APPS] SpringBoard entitlements (SecTask):%@", s);
-    // which csops ops hand out a blob at all (op 7 was ENOENT, op 11 came back empty)
-    uint64_t fn = pump_fn("csops");
-    if (fn) {
-        for (unsigned op = 0; op <= 14; op++) {
-            memset(own, 0, 0x400);
-            int r = (int)pump_call(&g_pumpA, fn, 4, g_inj_sbpid, (uint64_t)op, t, 0x400ull);
-            if (r) continue;
-            size_t n = strnlen(own, 200); int hex = 0; for (size_t i = 0; i < n; i++) if ((unsigned char)own[i] < 0x20 || (unsigned char)own[i] > 0x7e) hex = 1;
-            if (!n) rl_log(@"[APPS] sb: csops op %u ok, empty", op);
-            else if (!hex) rl_log(@"[APPS] sb: csops op %u ok: %@", op, [[NSString alloc] initWithBytes:own length:n encoding:NSUTF8StringEncoding]);
-            else rl_log(@"[APPS] sb: csops op %u ok, %zu bytes: %02x %02x %02x %02x %02x %02x %02x %02x", op, n,
-                        (unsigned char)own[0], (unsigned char)own[1], (unsigned char)own[2], (unsigned char)own[3],
-                        (unsigned char)own[4], (unsigned char)own[5], (unsigned char)own[6], (unsigned char)own[7]);
-        }
+    // the whole list: also shows that the method itself works (a real dictionary of names comes back)
+    uint64_t cpe = pump_fn("SecTaskCopyEntitlements");
+    if (!cpe) { rl_log(@"[APPS] sb: SecTaskCopyEntitlements is not available"); return; }
+    uint64_t dict = pump_call(&g_pumpA, cpe, 1, task);
+    if (!dict) { rl_log(@"[APPS] sb: SecTaskCopyEntitlements returned NULL"); return; }
+    uint64_t cntf = pump_fn("CFDictionaryGetCount"), kvf = pump_fn("CFDictionaryGetKeysAndValues"), gcs = pump_fn("CFStringGetCString");
+    if (!cntf || !kvf || !gcs) { rl_log(@"[APPS] sb: a CF function is missing"); return; }
+    long n = (long)pump_call(&g_pumpA, cntf, 1, dict);
+    rl_log(@"[APPS] sb: SecTaskCopyEntitlements -> %ld keys", n);
+    if (n <= 0 || n > 512) return;
+    uint64_t tk = 0, tv = 0, ts = 0;
+    uint64_t *lk = pump_scratch(&g_pumpA, (size_t)n * 8, &tk);
+    pump_scratch(&g_pumpA, (size_t)n * 8, &tv);
+    char *ls = pump_scratch(&g_pumpA, 256, &ts);
+    if (!lk || !ls) return;
+    memset(lk, 0, (size_t)n * 8);
+    pump_call(&g_pumpA, kvf, 3, dict, tk, tv);
+    NSMutableString *names = [NSMutableString string];
+    for (long i = 0; i < n; i++) {
+        uint64_t k = lk[i]; if (!k) continue;
+        memset(ls, 0, 256);
+        if (!pump_call(&g_pumpA, gcs, 4, k, ts, 256ull, 0x08000100ull)) continue;
+        [names appendFormat:@" %s", ls];
     }
+    rl_log(@"[APPS] sb: entitlement names:%@", names);
 }
 enum { NE = sizeof gE / sizeof *gE };
 static engine *gNow; static BOOL gBusy;
