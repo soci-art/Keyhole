@@ -88,7 +88,12 @@ static uint64_t proc_by_pid(pid_t want) {
 // NULL mpc. Clearing AMFI's entry turns its hooks (mpo_vnode_check_signature, slot 304 of mpc->mpc_ops,
 // see MAC_CHECK) off for the moment. The list is found by shape in the kernel's data; the AMFI entry is
 // the one whose mpc_ops[304] is the hook address kpf derived.
-static uint64_t gMacSlotAddr, gMacSavedMpc;
+static uint64_t gMacSlotAddr, gMacSavedMpc, gMacEntries; static int gMacChecked;
+
+static int mac_in_kernel_image(uint64_t a) {
+    uint64_t v = a | 0xff00000000000000ull, base = gInfo.kernelBase | 0xff00000000000000ull;
+    return v >= base - 0x4000000ull && v < base + 0x10000000ull;
+}
 
 static int mac_conf_is_amfi(uint64_t mpc, uint64_t hook) {
     uint64_t ops = 0, fn = 0;
@@ -101,6 +106,8 @@ static int mac_conf_is_amfi(uint64_t mpc, uint64_t hook) {
 
 int fc_mac_disable(void) {
     if (gMacSlotAddr) return 0;
+    if (gMacChecked) return -1;
+    gMacChecked = 1;
     uint64_t hook = krw_amfi_vnode_check_signature();
     if (!hook) { L(@"[K] mac: no AMFI hook from kpf"); return -1; }
     hook += gInfo.kernelSlide;
@@ -119,16 +126,17 @@ int fc_mac_disable(void) {
         L(@"[K] mac: scanned 0x%llx bytes at 0x%llx", got, base);
         for (uint64_t off = 0; off + 32 <= got && !gMacSlotAddr; off += 8) {
             uint32_t *w = (uint32_t *)(buf + off);
-            if (w[0] < 1 || w[0] > 16 || w[1] < w[0] || w[1] > 1024 || w[3] > w[1]) continue;
+            uint32_t num = w[0], mx = w[1], mi = w[2], sm = w[3], ch = w[4], fh = w[5];
+            if (num < 1 || num > 16 || mx < num || mx > 1024 || mi > mx || sm > mx || ch < 1 || ch > 8 || fh > mx) continue;
             uint64_t entries = *(uint64_t *)(buf + off + 24);
-            if (!kptr(entries)) continue;
-            uint32_t i = 0;
-            for (; i < w[1] && i < 64; i++) {
+            if (!kptr(entries) || (entries & 7)) continue;
+            L(@"[K] mac cand at 0x%llx: n=%u max=%u maxindex=%u staticmax=%u chunks=%u freehint=%u entries=0x%llx", base + off, num, mx, mi, sm, ch, fh, entries);
+            for (uint32_t i = 0; i < mx && i < 64; i++) {
                 uint64_t mpc = 0;
                 if (fc_kread(entries + 8 * i, &mpc, 8)) break;
                 if (!kptr(mpc)) continue;
                 if (!mac_conf_is_amfi(fc_strip(mpc), hook)) continue;
-                gMacSlotAddr = entries + 8 * i; gMacSavedMpc = mpc;
+                gMacSlotAddr = entries + 8 * i; gMacSavedMpc = mpc; gMacEntries = entries;
                 L(@"[K] mac: mac_policy_list at 0x%llx: AMFI is entry %u (mpc 0x%llx)", base + off, i, mpc);
                 break;
             }
@@ -136,6 +144,10 @@ int fc_mac_disable(void) {
         free(buf);
     }
     if (!gMacSlotAddr) { L(@"[K] mac: AMFI entry not found"); return -1; }
+    if (mac_in_kernel_image(gMacEntries)) {
+        L(@"[K] mac: entries 0x%llx are the static array (SECURITY_READ_ONLY_LATE): not writing, this route is blocked", gMacEntries);
+        gMacSlotAddr = 0; return -2;
+    }
     if (fc_kwrite64("mac entry", gMacSlotAddr, 0, 0)) return -1;
     L(@"[K] mac: entry at 0x%llx cleared to NULL", gMacSlotAddr);
     return 0;
