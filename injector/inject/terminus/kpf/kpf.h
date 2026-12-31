@@ -104,6 +104,7 @@ typedef struct {
     uint32_t credLabelOffset;  // ucred->cr_label
     uint32_t labelSandboxOffset;  // label->l_perpolicy[sandbox slot]
     uint64_t amfiVnodeCheckSignature;  // unslid VA of AMFI's mpo_vnode_check_signature (0 = not found)
+    uint64_t kernelPmapStore;  // unslid VA of kernel_pmap_store (struct pmap: tte, ttep), 0 = not found
 
     char kernelUUID[40];
 } KPFResult;

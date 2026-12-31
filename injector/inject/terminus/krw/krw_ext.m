@@ -187,6 +187,8 @@ static NSString *KernelcachePath(NSString *machine, NSString *build) {
 
 static uint64_t gAMFISignatureHook;
 uint64_t krw_amfi_vnode_check_signature(void) { return gAMFISignatureHook; }
+static uint64_t gKernelPmapStore;
+uint64_t krw_kernel_pmap_store(void) { return gKernelPmapStore; }
 
 BOOL krw_process_layout(KRWProcessLayout *layout) {
     static KPFResult result;
@@ -237,6 +239,7 @@ BOOL krw_process_layout(KRWProcessLayout *layout) {
             resultKey = key;
         }
         gAMFISignatureHook = result.amfiVnodeCheckSignature;
+        gKernelPmapStore = result.kernelPmapStore;
         if (!result.allproc || !result.procROOffset || !result.credLabelOffset) {
             gExtError = @"KPF: process layout not found in this kernel";
             return NO;

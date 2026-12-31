@@ -24,6 +24,8 @@ typedef struct {
 FOUNDATION_EXPORT BOOL krw_process_layout(KRWProcessLayout *layout);
 /// Unslid VA of AMFI's mpo_vnode_check_signature (from the kernelcache patchfinder), 0 = not found. Valid after krw_process_layout.
 FOUNDATION_EXPORT uint64_t krw_amfi_vnode_check_signature(void);
+/// Unslid VA of kernel_pmap_store (struct pmap: tte, ttep), 0 = not found. Valid after krw_process_layout.
+FOUNDATION_EXPORT uint64_t krw_kernel_pmap_store(void);
 FOUNDATION_EXPORT NSString *krw_ext_last_error(void);
 
 /// Sets exactly eight bytes to zero. On the ANE carrier this is the zero

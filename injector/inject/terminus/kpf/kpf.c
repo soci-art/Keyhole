@@ -767,6 +767,42 @@ static void kpf_amfi_signature_hook(KPFContext *c, KPFResult *r) {
     }
 }
 
+// kernel_pmap_store: pmap_enter_options() compares its pmap argument with the kernel pmap address, a constant
+// the compiler builds with ADRP+ADD in front of a CMP; the function is found through its panic string.
+// That constant is kernel_pmap_store: a struct pmap whose first two words are tte (root table VA) and ttep
+// (the same table's physical address), so tte - ttep turns a link's physical address into a VA.
+static void kpf_kernel_pmap(KPFContext *c, KPFResult *r) {
+    KPFCode code;
+    if (!r || r->kernelPmapStore) return;
+    if (kpf_code(c, &c->kernel, &code)) return;
+    const KPFSegment *text = kpf_segment(&c->kernel, "__TEXT");
+    const KPFSegment *data = kpf_segment(&c->kernel, "__DATA");
+    if (!text || !data) return;
+    uint64_t name = find_cstring(c, text,
+        "pmap_enter_options(): attempt to add executable mapping to kernel_pmap @%s:%d");
+    if (!name) return;
+    uint64_t ref = 0;
+    for (size_t off = 0; off + 8 <= code.size && !ref; off += 4) {
+        uint64_t a = 0;
+        if (!adrp_add(code.vmaddr + off, rd32(code.code + off),
+                      rd32(code.code + off + 4), &a) && a == name) {
+            ref = code.vmaddr + off;
+        }
+    }
+    if (!ref) return;
+    uint64_t fs = function_start(&code, ref), fe = function_end(&code, fs);
+    if (!fs || fe <= fs) return;
+    for (uint64_t a = fs; a + 12 <= fe; a += 4) {
+        uint64_t v = 0;
+        if (!adrp_add(a, insn_at(&code, a), insn_at(&code, a + 4), &v) &&
+            v >= data->vmaddr && v < data->vmaddr + data->vmsize &&
+            (insn_at(&code, a + 8) & 0xff00001fu) == 0xeb00001fu) {
+            r->kernelPmapStore = v;
+            return;
+        }
+    }
+}
+
 static void kpf_process_layout(KPFContext *c, KPFResult *r) {
     KPFCode code;
     if (kpf_code(c, &c->kernel, &code)) return;
@@ -1101,6 +1137,7 @@ int kpf_derive(const uint8_t *kernelcache, size_t size, KPFResult *result,
     if (kpf_ane_geometry(c, result)) return -1;
     kpf_process_layout(c, result);
     kpf_amfi_signature_hook(c, result);
+    kpf_kernel_pmap(c, result);
 
     // Every derived address must sit inside the measured image.
     uint64_t low = result->staticKernelBase;
