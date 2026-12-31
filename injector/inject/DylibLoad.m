@@ -5,6 +5,8 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <unistd.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #import "Bridge.h"
 
 // 0 = loaded; otherwise `err` says why.
@@ -33,5 +35,15 @@ int rl_probe_dylib(const char *path, char *out, size_t outlen) {
              (unsigned char)fs.fs_cdhash[0], (unsigned char)fs.fs_cdhash[1], (unsigned char)fs.fs_cdhash[2], (unsigned char)fs.fs_cdhash[3],
              (unsigned char)fs.fs_cdhash[4], (unsigned char)fs.fs_cdhash[5], (unsigned char)fs.fs_cdhash[6], (unsigned char)fs.fs_cdhash[7]);
     close(fd);
+    // second question: would the kernel let the file be mapped executable (dyld maps the text right after
+    // the fcntl), and is an anonymous executable page allowed at all (for a loader of our own)?
+    int fdx = open(path, O_RDONLY); struct stat st; void *fm = MAP_FAILED, *am = MAP_FAILED; int fe = 0, ae = 0;
+    if (fdx >= 0 && !fstat(fdx, &st)) { errno = 0; fm = mmap(NULL, (size_t)st.st_size, PROT_READ | PROT_EXEC, MAP_PRIVATE, fdx, 0); fe = errno; if (fm != MAP_FAILED) munmap(fm, (size_t)st.st_size); }
+    if (fdx >= 0) close(fdx);
+    errno = 0; am = mmap(NULL, 0x4000, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); ae = errno;
+    if (am != MAP_FAILED) munmap(am, 0x4000);
+    size_t n = strlen(out);
+    snprintf(out + n, outlen > n ? outlen - n : 0, "; mmap(READ|EXEC, file) = %p errno %d (%s); mmap(RWX, anon) = %p errno %d (%s)",
+             fm, fe, strerror(fe), am, ae, strerror(ae));
     return r;
 }
