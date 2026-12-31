@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#include <ptrauth.h>
 #include <sys/stat.h>
 #import "Bridge.h"
 
@@ -56,7 +57,9 @@ int rl_exec_test(char *out, size_t outlen) {
     const uint32_t code[] = { 0x52800540u, 0xd65f03c0u };      // mov w0, #42 ; ret
     memcpy(p, code, sizeof code);
     __builtin___clear_cache((char *)p, (char *)p + sizeof code);
-    int r = ((int (*)(void))p)();
+    // arm64e: a function pointer is signed; sign the page address the way C does for code pointers
+    int (*fn)(void) = ptrauth_sign_unauthenticated((void *)p, ptrauth_key_function_pointer, 0);
+    int r = fn();
     munmap(p, 0x4000);
     snprintf(out, outlen, "rwx code returned %d (want 42)", r);
     return r;
