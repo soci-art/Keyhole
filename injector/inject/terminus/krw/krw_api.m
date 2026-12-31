@@ -1,6 +1,9 @@
 #import "krw_api_internal.h"
 
 static KRWContext *gContext;
+static int gANECarrierOnly;
+void krw_set_ane_carrier_only(int on) { gANECarrierOnly = on; }
+int krw_ane_carrier_only(void) { return gANECarrierOnly; }
 static krw_log_block_t gLogger;
 static NSString *gLastError = @"";
 static const NSTimeInterval KRWTransportQuiesceTimeout = 180.0;

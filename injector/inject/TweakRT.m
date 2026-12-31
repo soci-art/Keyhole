@@ -98,6 +98,31 @@ dispatch_block_t rl_guard(dispatch_block_t block) {
         if (k <= 20 || k % 100 == 0) rl_log(@"[TWEAK] exception in a block of the tweak (number %d, the block was left): %@", k, e); } };
 }
 
+// ---------------- timers and the display ----------------
+// Nothing a timer of a tweak draws can be seen while the display is off: it rests until the display is on again and
+// then runs once at once (battery). tools/tweak_asm.py sends dispatch_source_set_event_handler() here; the tweaks'
+// dispatch sources are all timers.
+#ifndef RL_APP_ENGINE
+#include <notify.h>
+static _Atomic int g_display_off; static NSMutableDictionary<NSNumber *, dispatch_block_t> *g_resting;
+static void display_watch(void) {
+    static dispatch_once_t once; dispatch_once(&once, ^{
+        g_resting = [NSMutableDictionary dictionary]; static int token;
+        static int seen_on;         // the state counts only once it has said "on": a device where it cannot be read keeps its timers
+        void (^look)(int) = ^(int t) { uint64_t on = 1; if (notify_get_state(t, &on) != NOTIFY_STATUS_OK) on = 1; if (on) seen_on = 1; g_display_off = !on && seen_on;
+            if (g_display_off) return; NSArray *run; @synchronized (g_resting) { run = g_resting.allValues; [g_resting removeAllObjects]; } for (dispatch_block_t b in run) dispatch_async(rl_tweak_queue(), b); };
+        if (notify_register_dispatch("com.apple.iokit.hid.displayStatus", &token, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), look) == NOTIFY_STATUS_OK) look(token);
+        rl_log(@"[TWEAK] timers rest while the display is off: %s", seen_on ? "yes" : "display state not readable");
+    });
+}
+dispatch_block_t inject_resting(dispatch_source_t source, dispatch_block_t block) {
+    display_watch(); NSNumber *k = @((uint64_t)(__bridge const void *)source); __weak dispatch_source_t weak = source;
+    dispatch_block_t late = ^{ dispatch_source_t s = weak; if (s && !dispatch_source_testcancel(s)) block(); };
+    return ^{ if (g_display_off) { @synchronized (g_resting) { g_resting[k] = late; } if (g_display_off) return; @synchronized (g_resting) { [g_resting removeObjectForKey:k]; } } block(); };
+}
+void inject_timer_handler(dispatch_source_t source, dispatch_block_t block) { dispatch_source_set_event_handler(source, block ? inject_resting(source, block) : nil); }
+#endif
+
 // ---------------- classes ----------------
 Class rl_NSClassFromString(NSString *name) { return name ? rl_getClass(name.UTF8String) : Nil; }
 static NSString *class_name(Class c) { RLProxy *p = rl_as_proxy((id)c); if (!p) return c ? @(class_getName(c)) : nil; if (p.className) return p.className; uint64_t r = p.remote; return r ? rl_string(rl_c("class_getName", 1, r)) : nil; }

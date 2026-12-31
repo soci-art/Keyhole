@@ -198,3 +198,5 @@ typedef struct {
 @end
 
 NS_ASSUME_NONNULL_END
+
+FOUNDATION_EXPORT int krw_ane_carrier_only(void);

@@ -67,7 +67,6 @@ NSString *clean_old_models(void) {        // nil: started
         [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"square.and.arrow.up"] style:UIBarButtonItemStylePlain target:self action:@selector(shareLog:)],
         [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"trash"] style:UIBarButtonItemStylePlain target:self action:@selector(clean)] ];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:AppLogDidChange object:nil];
-    UIApplication.sharedApplication.idleTimerDisabled = YES;
     // A suspended app cannot answer hooks and SpringBoard's main thread would hang in the next hooked call: without a
     // keep-alive assertion the hooks leave when the app goes to the background and come back with it.
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
@@ -112,7 +111,7 @@ NSString *clean_old_models(void) {        // nil: started
         UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"Already injected") message:T(@"The tweaks are running. To start other tweaks, close this app, open it again and tap Inject.") preferredStyle:UIAlertControllerStyleAlert];
         [a addAction:[UIAlertAction actionWithTitle:T(@"OK") style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil]; return;
     }
-    if (_busy) return; _busy = YES;
+    if (_busy) return; _busy = YES; UIApplication.sharedApplication.idleTimerDisabled = YES;      // (the display stays on while it injects)
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         kernel_run(inject_hook);
         { extern int g_inj_armed, inject_target_phase2(void); if (g_inj_armed) inject_target_phase2(); }       // target mode (an ordinary app), see Inject.m
@@ -147,7 +146,7 @@ NSString *clean_old_models(void) {        // nil: started
                 if (i == 2 || i == 8) { rl_dump_views("STUIStatusBarStringView"); rl_screenshot([Docs() stringByAppendingPathComponent:[NSString stringWithFormat:@"shot%d.png", i]]); }
             }
         } else app_log("=== done ===");
-        dispatch_async(dispatch_get_main_queue(), ^{ self->_busy = NO; });
+        dispatch_async(dispatch_get_main_queue(), ^{ self->_busy = NO; UIApplication.sharedApplication.idleTimerDisabled = g_rl_ready && !g_rl_keepalive; });
     });
 }
 @end

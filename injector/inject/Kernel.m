@@ -116,6 +116,9 @@ int kernel_run(void (*hook)(void)) {
     task = [app beginBackgroundTaskWithName:@"kernel session" expirationHandler:^{ app_log("[K] background time is over while the kernel session is open"); [app endBackgroundTask:task]; task = UIBackgroundTaskInvalid; }];
     // The plan that worked on this device before is kept (see gKRWExtGenericS9).
     NSUserDefaults *ud = NSUserDefaults.standardUserDefaults; gKRWExtGenericS9 = [ud boolForKey:@"krw.genericS9"];
+    // The socket carrier writes through a kernel memcpy (sbappend), which faults on read-only kernel text - the
+    // AMFI hook patch would panic. Stay on the ANE carrier: its writes are done by the device.
+    krw_set_ane_carrier_only(1);
     int s = krw_init(logger);
     if (s != KRWStatusOK && !gKRWExtGenericS9 && [krw_last_error() containsString:@"did not reach the pinned post-store failure: loaded=1"]) {
         L(@"[K] the native zero model loaded completely on this device (%@): trying the generic models", krw_last_error());

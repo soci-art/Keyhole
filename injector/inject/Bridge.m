@@ -633,14 +633,29 @@ int rl_start(void) {
 @interface NSObject (RLPrivateSelectors)
 - (id)initWithPID:(int)pid flags:(unsigned)flags reason:(unsigned)reason name:(NSString *)name withHandler:(id)handler;
 - (BOOL)acquire; - (BOOL)valid;
++ (id)grantWithResistance:(unsigned char)resistance; + (id)grantWithBand:(NSUInteger)band;
 + (id)targetWithPid:(int)pid; + (id)attributeWithDomain:(NSString *)domain name:(NSString *)name;
 - (id)initWithExplanation:(NSString *)e target:(id)target attributes:(id)attributes; - (BOOL)acquireWithError:(void *)error; - (BOOL)isValid;
 @end
 // SpringBoard takes a process assertion on this app (it may do that for any process): the app keeps running in the
 // background, which every installed hook depends on.
-static id g_assertion; int g_rl_keepalive;
+static id g_assertion, g_guard; int g_rl_keepalive;
+// The process assertion below keeps the app running, but not safe: iOS still ranks it as a background app ("termination
+// resistance: none") and ends it first when memory runs short; the tweaks are gone then. SpringBoard may grant more:
+// resistance as for the app on screen (the user, an update or a respring can still close it) and a memory
+// rank just below that app.
+static void keep_from_being_ended(int pid) {
+    @try {
+        if (!rl_class("RBSAssertion") || !rl_class("RBSResistTerminationGrant") || !rl_class("RBSJetsamPriorityGrant")) return;
+        id target = [(id)rl_getClass("RBSTarget") targetWithPid:pid], stay = [(id)rl_getClass("RBSResistTerminationGrant") grantWithResistance:40], band = [(id)rl_getClass("RBSJetsamPriorityGrant") grantWithBand:90];
+        if (!target || !stay || !band) return;
+        id a = [[(id)rl_getClass("RBSAssertion") alloc] initWithExplanation:@"jinsb" target:target attributes:@[stay, band]]; BOOL ok = a && [a acquireWithError:NULL];
+        rl_log(@"[BRIDGE] keep-alive: protection against being ended in the background -> %s", ok ? "granted" : "refused"); if (ok) g_guard = a;
+    } @catch (id e) { rl_log(@"[BRIDGE] keep-alive: no protection against being ended: %@", e); }
+}
 int rl_keepalive(void) {
     @autoreleasepool {
+        keep_from_being_ended(getpid());
         int pid = getpid();
         if (rl_class("RBSAssertion") && rl_class("RBSDomainAttribute")) {
             for (NSArray *dn in @[ @[@"com.apple.common", @"FinishTaskUninterruptable"], @[@"com.apple.underlying", @"DefaultUnderlyingAppAssertion"] ]) {

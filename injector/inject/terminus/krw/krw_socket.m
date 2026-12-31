@@ -95,7 +95,8 @@ typedef struct {
 }
 
 - (BOOL)supportsStableSocketCarrier {
-    return _target.hwxCPUSubtype != 0 &&
+    return !krw_ane_carrier_only() &&
+        _target.hwxCPUSubtype != 0 &&
         _target.socketCompatible &&
         _target.socketPIDHashDescriptor != 0 &&
         _target.socketApertureCountPointer != 0 &&

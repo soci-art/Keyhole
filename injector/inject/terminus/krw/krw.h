@@ -48,6 +48,11 @@ FOUNDATION_EXPORT int krw_kwritebuf(uint64_t kaddr,
                                     const void *input,
                                     size_t size);
 
+/// When set before krw_init, the session stays on the ANE carrier instead of opening the socket carrier:
+/// the socket carrier writes through a kernel memcpy (sbappend), which faults on read-only kernel text.
+FOUNDATION_EXPORT void krw_set_ane_carrier_only(int on);
+FOUNDATION_EXPORT int krw_ane_carrier_only(void);
+
 FOUNDATION_EXPORT BOOL krw_is_ready(void);
 FOUNDATION_EXPORT KRWInfo krw_info(void);
 FOUNDATION_EXPORT NSString *krw_last_error(void);

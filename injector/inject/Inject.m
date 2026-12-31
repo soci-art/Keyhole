@@ -123,21 +123,23 @@ static uint64_t own_thread(pthread_t t, uint32_t *ctid) {
 // ---------------- signer thread ----------------
 // slot: +0 request (1 = pacia, 2 = pacib, 3 = pacda), +8 value, +16 modifier, +24 result, +32 heartbeat.
 // Once its kernel thread carries SpringBoard's key selector it must not use any authenticated pointer: pure
-// assembly, raw trap to yield.
+// assembly, raw system call to sleep.
 // Requests come from another core: the request word is read with load-acquire and cleared with store-release, and
 // the requester publishes it with a release store after value and modifier (ARM gives no ordering between plain
 // stores to different addresses - with a spinning signer a request could be seen before its operands).
+extern int __ulock_wake(uint32_t operation, void *addr, uint64_t wake_value);
 __attribute__((naked)) void rc_signer_entry(void *slot) {
     __asm__("mov x19, x0\n mov x20, #0\n"
             "1: ldr x8, [x19, #32]\n add x8, x8, #1\n str x8, [x19, #32]\n"
-            "ldar x8, [x19]\n cbz x8, 5f\n mov x20, #0x80000\n"      // x20: spins left before sleeping again (requests come in bursts)
+            "ldar x8, [x19]\n cbz x8, 5f\n mov x20, #0x10000\n"      // x20: spins left before sleeping again (requests come in bursts)
             "ldr x16, [x19, #8]\n ldr x17, [x19, #16]\n"
             "cmp x8, #1\n b.ne 2f\n .long 0xDAC10230\n b 6f\n"
             "2: cmp x8, #2\n b.ne 3f\n .long 0xDAC10630\n b 6f\n"
             "3: cmp x8, #3\n b.ne 4f\n .long 0xDAC10A30\n"
             "6: str x16, [x19, #24]\n stlr xzr, [x19]\n b 1b\n"
             "5: cbz x20, 4f\n sub x20, x20, #1\n b 1b\n"
-            "4: mov x0, #0\n mov x1, #2\n mov x2, #1\n movn x16, #60\n svc #0x80\n b 1b\n");      // thread_switch(0, SWITCH_OPTION_WAIT, 1 ms)
+            // asleep until sign_once() wakes it (or 1 s): __ulock_wait(UL_COMPARE_AND_WAIT, slot, 0, 1000000 us)
+            "4: mov x0, #1\n mov x1, x19\n mov x2, #0\n mov x3, #0x4240\n movk x3, #0xf, lsl #16\n mov x16, #515\n svc #0x80\n b 1b\n");
 }
 static volatile uint64_t g_sg[8]; static pthread_mutex_t g_sglock = PTHREAD_MUTEX_INITIALIZER;
 int g_inj_local;        // loopback mode: the "target" is this app itself (development / self test, no kernel)
@@ -148,7 +150,9 @@ static uint64_t sign_local(int op, uint64_t v, uint64_t m) {
 }
 static uint64_t sign_once(int op, uint64_t val, uint64_t mod) {
     __atomic_store_n(&g_sg[1], val, __ATOMIC_RELAXED); __atomic_store_n(&g_sg[2], mod, __ATOMIC_RELAXED); __atomic_store_n(&g_sg[0], (uint64_t)op, __ATOMIC_SEQ_CST);
-    for (int i = 0; __atomic_load_n(&g_sg[0], __ATOMIC_SEQ_CST) && i < 2000000; i++) if (i > 2000) usleep(20);
+    for (int i = 0; __atomic_load_n(&g_sg[0], __ATOMIC_SEQ_CST) && i < 2000000; i++) {
+        if (i >= 300 && !(i % 100)) __ulock_wake(1, (void *)g_sg, 0);         // no answer from a spinning signer: it sleeps
+        if (i > 2000) usleep(20); }
     return __atomic_load_n(&g_sg[0], __ATOMIC_SEQ_CST) ? 0 : __atomic_load_n(&g_sg[3], __ATOMIC_SEQ_CST);
 }
 // Every signature is made twice and must come out the same (a wrong one would crash SpringBoard).

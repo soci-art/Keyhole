@@ -28,6 +28,7 @@
 #include <pthread.h>
 #include <objc/runtime.h>
 #include <stdarg.h>
+#include <os/os_sync_wait_on_address.h>
 
 extern void app_log(const char *line);
 static void L(NSString *f, ...) { va_list ap; va_start(ap, f); NSString *s = [[NSString alloc] initWithFormat:f arguments:ap]; va_end(ap); 
@@ -180,9 +181,18 @@ void pump_set(Pump *p, int slot, uint64_t fn, int alias, uint32_t framelen) {
     var[3] = framelen < PUMP_FRAME ? PUMP_FRAME : ((framelen + 15) & ~15u);
 }
 void pump_set_at(Pump *p, int slot, uint64_t fn, uint64_t frame) { uint64_t *var = (uint64_t *)(p->L + SLOT(slot) + O_VAR); var[0] = fn; var[1] = p->T + SLOT(slot) + O_RET; var[2] = frame; var[3] = PUMP_FRAME; }
+// The end of a turn wakes this app: its last slot (when it is free) calls os_sync_wake_by_address_all() in the target on
+// the result word of the last call, and pump_run() sleeps on that word in the shared file until then. Before 2.0.6 it
+// looked every 0.5 ms instead: 2600 wake-ups a second with SpringBoard idle, which people saw as battery drain.
+// g_nowake: the wake-up did not come although the answer was there, three times: back to looking.
+static volatile int g_nowake;
 int pump_run(Pump *p, int n, int timeout_ms) {
     for (int i = n; i < PUMP_K; i++) { memset(pump_frame(p, i), 0, PUMP_FRAME); pump_set(p, i, p->nop, -1, PUMP_FRAME); }
     volatile uint64_t *last = (volatile uint64_t *)pump_ret(p, PUMP_K - 1); *last = SENT;
+    void (*idle)(void) = on_tweak_thread() ? g_pump_idle : NULL;        // (a thread that also has to look for work of its own does not sleep)
+    volatile uint64_t *word = NULL; uint64_t wake = n > 0 && n < PUMP_K && !idle && g_nowake < 3 ? pump_fn("os_sync_wake_by_address_all") : 0;
+    if (wake) { word = (volatile uint64_t *)pump_ret(p, n - 1); *word = SENT; uint64_t *f = pump_frame(p, PUMP_K - 1);
+        f[0] = p->T + SLOT(n - 1) + O_RET; f[1] = 8; f[2] = OS_SYNC_WAKE_BY_ADDRESS_SHARED; pump_set(p, PUMP_K - 1, wake, -1, PUMP_FRAME); __sync_synchronize(); }
     char b = 1; if (pwrite(p->fd, &b, 1, p->end) != 1) { L(@"[PUMP] %s: trigger failed (errno %d)", p->name, errno); return -1; } p->end++;       // the token
     // Waiting for the answer. The target usually answers within a few tens of microseconds, and a usleep() of any
     // length costs 60-100 us here - more than the whole exchange. So: watch the shared word without sleeping for the
@@ -191,17 +201,23 @@ int pump_run(Pump *p, int n, int timeout_ms) {
     // p->patient (set by the exception exchange for a receive turn after turns in which nothing came): nothing is
     // expected soon - no watching at all and long naps, so that an idle SpringBoard costs this app next to nothing.
     // The first hook after such a pause is noticed up to 3 ms late; the turns after it are watched again.
-    uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), now = t0, watch = p->patient ? 0 : 400000; unsigned spins = 0, patient = p->patient; void (*idle)(void) = on_tweak_thread() ? g_pump_idle : NULL;
+    uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), now = t0, watch = p->patient ? 0 : 400000; unsigned spins = 0, patient = p->patient;
     while (*last == SENT) {
         if (idle) idle();
         if ((++spins & 31) && now - t0 < watch) { __asm__ volatile("yield"); continue; }
         now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
         if (now - t0 < watch) continue;
+        int slept = 0;
+        if (word && *word == SENT && g_nowake < 3) {
+            int w = os_sync_wait_on_address_with_timeout((void *)word, SENT, 8, OS_SYNC_WAIT_ON_ADDRESS_SHARED, OS_CLOCK_MACH_ABSOLUTE_TIME, 370000000ull), en = errno; slept = 1; now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+            if (w >= 0) g_nowake = 0;           // (an answer in the same moment as the time limit now and then is no fault)
+            if (w < 0 && en != EINTR && en != EFAULT && (en != ETIMEDOUT || *word != SENT)) { if (++g_nowake == 3) L(@"[PUMP] %s: the target's wake-up does not arrive (%d) - looking for the answers instead", p->name, en); }
+        }
 #ifdef RL_APP_ENGINE        // the app may be asleep in the background: a turn waits until it runs again, or has ended
-        if (now - t0 > 1000000000ull) { extern int inj_target_alive(void); if (!inj_target_alive()) return -1; usleep(now - t0 > 10000000000ull ? 20000 : 2000); continue; }
+        if (now - t0 > 1000000000ull) { extern int inj_target_alive(void); if (!inj_target_alive()) return -1; if (!slept) usleep(now - t0 > 10000000000ull ? 20000 : 2000); continue; }
 #endif
         if (now - t0 > (uint64_t)timeout_ms * 1000000ull) { L(@"[PUMP] %s: no answer within %d ms", p->name, timeout_ms); return -1; }
-        usleep(patient >= 5 ? 3000 : patient ? 1000 : now - t0 < 20000000 ? 50 : 500);
+        if (!slept) usleep(word && *word != SENT ? 50 : patient >= 5 ? 3000 : patient ? 1000 : now - t0 < 20000000 ? 50 : 500);
     }
     return 0;
 }
