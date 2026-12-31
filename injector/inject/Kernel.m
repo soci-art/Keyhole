@@ -92,7 +92,9 @@ static int ptov_shape(uint64_t pa, uint64_t va, uint64_t len) {
 }
 
 static void ptov_scan(uint64_t tte, uint64_t ttep) {
-    static const uint64_t seg[2][2] = { { 0xfffffff007bc8000ull, 0xd4000ull }, { 0xfffffff00ad70000ull, 0x28000ull } };
+    // SECURITY_READ_ONLY_LATE sits in __DATA,__const (libkern/section_keywords.h), so scan __DATA first and
+    // __DATA_CONST second; the scan stops after the first entry that maps the root table pair.
+    static const uint64_t seg[2][2] = { { 0xfffffff00ad70000ull, 0x28000ull }, { 0xfffffff007bc8000ull, 0xd4000ull } };
     if (gPtovN) return;
     for (int s = 0; s < 2 && !gPtovN; s++) {
         uint64_t base = seg[s][0] + gInfo.kernelSlide, size = seg[s][1];
@@ -104,20 +106,27 @@ static void ptov_scan(uint64_t tte, uint64_t ttep) {
             if (fc_kread(base + got, buf + got, n)) break;
             got += n;
         }
-        int seen = 0;
-        for (uint64_t off = 0; off + 24 <= got; off += 8) {
+        for (uint64_t off = 0; off + 24 <= got && !gPtovN; off += 8) {
             uint64_t pa = *(uint64_t *)(buf + off), va = *(uint64_t *)(buf + off + 8), len = *(uint64_t *)(buf + off + 16);
             if (!ptov_shape(pa, va, len)) continue;
-            seen++;
-            L(@"[K] amfi ptov cand @0x%llx: pa 0x%llx va 0x%llx len 0x%llx", base + off, pa, va, len);
             if (ttep < pa || ttep >= pa + len || ttep - pa + va != tte) continue;
-            for (int i = 0; i < 8 && off + 24 * (i + 1) <= got; i++) {
-                uint64_t p = *(uint64_t *)(buf + off + 24 * i), v = *(uint64_t *)(buf + off + 24 * i + 8), l = *(uint64_t *)(buf + off + 24 * i + 16);
+            // an entry that maps the root table pair: walk back to the start of the array (stride 24), then take
+            // the entries that follow it (the table is sorted longest first, at most 8 entries)
+            uint64_t first = off;
+            for (int back = 0; back < 8 && first >= 24; back++) {
+                uint64_t p = *(uint64_t *)(buf + first - 24), v = *(uint64_t *)(buf + first - 16), l = *(uint64_t *)(buf + first - 8);
+                if (!ptov_shape(p, v, l)) break;
+                first -= 24;
+            }
+            for (int i = 0; i < 8 && first + 24 * (i + 1) <= got; i++) {
+                uint64_t p = *(uint64_t *)(buf + first + 24 * i), v = *(uint64_t *)(buf + first + 24 * i + 8), l = *(uint64_t *)(buf + first + 24 * i + 16);
                 if (!l) break;
                 if (!ptov_shape(p, v, l)) break;
                 gPtov[gPtovN].pa = p; gPtov[gPtovN].va = v; gPtov[gPtovN].len = l; gPtovN++;
             }
-            L(@"[K] amfi ptov: best of %d shapes at 0x%llx (segment %d)", seen, base + off, s);
+            L(@"[K] amfi ptov: table at 0x%llx (segment %d), %d entries", base + first, s, gPtovN);
+            for (int i = 0; i < 24 && off + (uint64_t)i * 8 + 8 <= got; i++)
+                L(@"[K] amfi ptov word %+d: 0x%llx", i, *(uint64_t *)(buf + off + (uint64_t)i * 8));
         }
         free(buf);
     }
