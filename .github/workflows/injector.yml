@@ -37,11 +37,11 @@ jobs:
           cd injector
           rm -rf out && mkdir -p out/Payload
           cp -R build/Build/Products/Release-iphoneos/inject.app out/Payload/
-          (cd out && zip -qry ../DylibInjector-unsigned.ipa Payload)
-          ls -lh DylibInjector-unsigned.ipa
+          (cd out && zip -qry ../Keyhole-unsigned.ipa Payload)
+          ls -lh Keyhole-unsigned.ipa
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DylibInjector-IPA
-          path: injector/DylibInjector-unsigned.ipa
+          name: Keyhole-IPA
+          path: injector/Keyhole-unsigned.ipa
           if-no-files-found: error

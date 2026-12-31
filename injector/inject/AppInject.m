@@ -75,8 +75,8 @@ static int is_arm64e(NSString *file) {      // apps from the App Store are arm64
 
 // ---------------- entering an app ----------------
 static NSString *gCopyFrom, *gCopyTo; static NSArray<NSString *> *gCopyNames;
-static pid_t gPatchPid, gRestorePid;
-static void restore_part(void) { if (gRestorePid > 0) { int rr = fc_cs_restore(gRestorePid); app_log([[NSString stringWithFormat:@"[APPS] csflags of pid %d: p_proc_ro restored -> %d", gRestorePid, rr] UTF8String]); gRestorePid = 0; } }
+static int gMacOff;
+static void restore_part(void) { if (gMacOff) { int rr = fc_mac_restore(); app_log([[NSString stringWithFormat:@"[APPS] mac: AMFI entry restored -> %d", rr] UTF8String]); gMacOff = 0; } }
 static void kernel_part(void) {
     // runs with the data volume read-write sandbox extension: put the chosen dylibs in the app's tmp
     if (gCopyTo.length && gCopyNames.count) {
@@ -90,7 +90,7 @@ static void kernel_part(void) {
         }
     }
     int r = gNow->bootstrap(); app_log(r == 2 ? "[APPS] the app's threads are prepared" : "[APPS] the app could not be prepared");
-    if (gPatchPid > 0) { int cr = fc_cs_debug(gPatchPid); app_log([[NSString stringWithFormat:@"[APPS] csflags of pid %d: CS_DEBUGGED -> %d", gPatchPid, cr] UTF8String]); if (!cr) gRestorePid = gPatchPid; gPatchPid = 0; }
+    gMacOff = 1;
 }
 static NSString *enter(NSString *bundle) {
     if (!g_rl_ready) return T(@"Tap Inject on the Log tab first.");
@@ -113,7 +113,6 @@ static NSString *enter(NSString *bundle) {
     // reading that is a kernel panic (three of them on 31 Dec 2026, in apps that had just been started).
     int pid = pid_of(bundle); if (!pid || (int)rl_c("kill", 2, (uint64_t)pid, (uint64_t)SIGSTOP)) { e->used = 0; e->bundle = nil; return T(@"The app could not be prepared, see the Log tab. Close it, open it again and try once more."); }
     NSArray<NSString *> *dylibs = dylib_selected(bundle);
-    gPatchPid = pid;
     gCopyFrom = dylib_dir(); gCopyTo = [a.container stringByAppendingPathComponent:@"tmp"]; gCopyNames = dylibs;
     usleep(300000); kernel_run(kernel_part);
     gCopyNames = nil;
@@ -127,7 +126,7 @@ static NSString *enter(NSString *bundle) {
         int r = e->load_dylib(path.UTF8String, err, sizeof err);
         rl_log(@"[APPS] dlopen %@ in %@: %@", n, a.name, r == 0 ? @"ok" : [NSString stringWithFormat:@"failed: %s", err]);
     }
-    if (gRestorePid > 0) kernel_run(restore_part);
+    if (gMacOff) kernel_run(restore_part);
     rl_log(@"[APPS] === %lu dylib(s) loaded in %@ ===", (unsigned long)dylibs.count, a.name); return nil;
 }
 void app_inject(NSString *bundle, void (^done)(NSString *)) {
