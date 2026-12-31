@@ -79,6 +79,60 @@ static void purge_models(void) {
 }
 
 // The kernel's page table (16K granule, xnu osfmk/arm64/proc_reg.h): L1 shift 36, L2 shift 25, L3 shift 14.
+// xnu's phystokv(pa) (osfmk/arm64/arm_vm_init.c): walk ptov_table (at most 8 {pa, va, len} entries, longest
+// segment first) for a hit, else fall back to pa - gPhysBase + gVirtBase. The kernelcache has no symbol for
+// it and not even its panic text, so the table is found by its shape in the kernel's data segments
+// (__DATA_CONST and __DATA, unslid): an entry whose range holds ttep and maps it to tte (the root table pair
+// read from kernel_pmap_store) is the right one.
+static struct { uint64_t pa, va, len; } gPtov[8];
+static int gPtovN;
+
+static int ptov_shape(uint64_t pa, uint64_t va, uint64_t len) {
+    return pa && pa < 0x100000000000ull && (va >> 40) == 0xffffff && len >= 0x400000ull && len < 0x100000000000ull;
+}
+
+static void ptov_scan(uint64_t tte, uint64_t ttep) {
+    static const uint64_t seg[2][2] = { { 0xfffffff007bc8000ull, 0xd4000ull }, { 0xfffffff00ad70000ull, 0x28000ull } };
+    if (gPtovN) return;
+    for (int s = 0; s < 2 && !gPtovN; s++) {
+        uint64_t base = seg[s][0] + gInfo.kernelSlide, size = seg[s][1];
+        uint8_t *buf = malloc((size_t)size);
+        if (!buf) return;
+        uint64_t got = 0;
+        while (got < size) {
+            uint32_t n = (uint32_t)(size - got > 0x10000 ? 0x10000 : size - got);
+            if (fc_kread(base + got, buf + got, n)) break;
+            got += n;
+        }
+        int seen = 0;
+        for (uint64_t off = 0; off + 24 <= got; off += 8) {
+            uint64_t pa = *(uint64_t *)(buf + off), va = *(uint64_t *)(buf + off + 8), len = *(uint64_t *)(buf + off + 16);
+            if (!ptov_shape(pa, va, len)) continue;
+            seen++;
+            if (ttep < pa || ttep >= pa + len || ttep - pa + va != tte) continue;
+            for (int i = 0; i < 8 && off + 24 * (i + 1) <= got; i++) {
+                uint64_t p = *(uint64_t *)(buf + off + 24 * i), v = *(uint64_t *)(buf + off + 24 * i + 8), l = *(uint64_t *)(buf + off + 24 * i + 16);
+                if (!l) break;
+                if (!ptov_shape(p, v, l)) break;
+                gPtov[gPtovN].pa = p; gPtov[gPtovN].va = v; gPtov[gPtovN].len = l; gPtovN++;
+            }
+            L(@"[K] amfi ptov: best of %d shapes at 0x%llx (segment %d)", seen, base + off, s);
+        }
+        free(buf);
+    }
+    if (!gPtovN) { L(@"[K] amfi ptov: no ptov_table entry maps ttep 0x%llx to tte 0x%llx", ttep, tte); return; }
+    for (int i = 0; i < gPtovN; i++)
+        L(@"[K] amfi ptov[%d]: pa 0x%llx va 0x%llx len 0x%llx", i, gPtov[i].pa, gPtov[i].va, gPtov[i].len);
+}
+
+// the PA to VA mapping for a translation table page: ptov_table only (the gVirtBase/gPhysBase fallback has no
+// symbol either; a miss is reported rather than guessed)
+static uint64_t phystokv_pa(uint64_t pa) {
+    for (int i = 0; i < gPtovN; i++)
+        if (pa >= gPtov[i].pa && pa < gPtov[i].pa + gPtov[i].len) return pa - gPtov[i].pa + gPtov[i].va;
+    return 0;
+}
+
 // kernel_pmap_store (found by kpf) starts with tte (root table VA) and ttep (the same table's physical
 // address); delta = tte - ttep turns the physical address of a next-level table into a VA.
 static int pt_walk(uint64_t va, uint64_t *slot, uint64_t *entry) {
@@ -90,6 +144,7 @@ static int pt_walk(uint64_t va, uint64_t *slot, uint64_t *entry) {
     uint64_t delta = tte - ttep, table = tte;
     uint64_t van = va & 0x7fffffffffull;      // 39-bit VA space: T1SZ_BOOT = 25 (16K, sub-page L1)
     L(@"[K] amfi pt: kpm 0x%llx tte 0x%llx ttep 0x%llx delta 0x%llx", live, tte, ttep, delta);
+    ptov_scan(tte, ttep);
     for (int level = 1; level <= 3; level++) {
         unsigned shift = level == 1 ? 36 : level == 2 ? 25 : 14;
         uint64_t at = table + ((van >> shift) & 0x7ff) * 8, e = 0;
@@ -98,7 +153,10 @@ static int pt_walk(uint64_t va, uint64_t *slot, uint64_t *entry) {
         if (!(e & 1)) return -5;
         if (level == 3) { *slot = at; *entry = e; return 0; }
         if ((e & 3) == 1) return -6;                    // block mapping: no L3 entry
-        table = (e & 0x0000fffffffff000ull) + delta;
+        uint64_t tpa = e & 0x0000fffffffff000ull;
+        table = phystokv_pa(tpa);
+        if (!table) { L(@"[K] amfi pt L%d: no mapping for table PA 0x%llx", level, tpa); return -8; }
+        L(@"[K] amfi pt L%d table PA 0x%llx -> VA 0x%llx", level, tpa, table);
     }
     return -7;
 }
