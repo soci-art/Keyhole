@@ -1,6 +1,7 @@
 //  ViewController.m - the "Log" tab: a log view and two actions. (The tweaks and their settings: PrefsUI.m.)
 //  Launch arguments for unattended runs: "inject", "ktest" (kernel read/write self test), "respring".
 #include <stdatomic.h>
+#include <sys/mount.h>
 #import "ViewController.h"
 #import "Prefs.h"
 
@@ -50,7 +51,13 @@ NSString *clean_old_models(void) {        // nil: started
         if (![das respondsToSelector:run]) return T(@"This iOS version has no such cleanup.");
         ((void (*)(id, SEL, id))objc_msgSend)(das, run, @[@"com.apple.aned.danglingModelsGC"]);
     } @catch (id e) { return [e description]; }
-    app_log("[CLEAN] iOS was asked to delete the old model copies: this can take several minutes"); return nil;
+    app_log("[CLEAN] iOS was asked to delete the old model copies. It does that by itself in the background and says nothing; copies younger than a day are kept.");
+    // what can be seen from here: the free space
+    struct statfs f; statfs(NSHomeDirectory().fileSystemRepresentation, &f); int64_t before = (int64_t)f.f_bavail * f.f_bsize;
+    for (NSNumber *m in @[@1, @3, @5, @10]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, m.intValue * 60 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        struct statfs n; statfs(NSHomeDirectory().fileSystemRepresentation, &n); int64_t now = (int64_t)n.f_bavail * n.f_bsize;
+        rl_log(@"[CLEAN] after %d min: %.2f GB free, %+.2f GB since the start", m.intValue, now / 1e9, (now - before) / 1e9); });
+    return nil;
 }
 
 @implementation ViewController

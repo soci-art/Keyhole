@@ -721,10 +721,10 @@ int rl_screenshot_screen(int index, NSString *path) {
     if (img) rl_release_later(img); if (cg) rl_c("CGImageRelease", 1, cg); rl_c("CFRelease", 1, surf); rl_release_owned(owned);
     rl_log(@"[BRIDGE] screen %d %s: %@", index, ok ? "written" : "failed", path); return ok ? 0 : -1;
 }
-static int g_poke; static uint64_t g_first, g_all[64]; static int g_quiet, g_nall;
+static int g_poke; static uint64_t g_first, g_all[512]; static int g_quiet, g_nall;
 static void walk(uint64_t v, uint64_t cls, int depth, int *seen, int *found) {
     if (!v || depth > 60 || ++*seen > 20000) return;
-    if (g_quiet) { if (rl_m(v, "isKindOfClass:", 1, cls) & 1) { if (!g_first) g_first = v; if (g_nall < 64) g_all[g_nall++] = v; ++*found; } }
+    if (g_quiet) { if (rl_m(v, "isKindOfClass:", 1, cls) & 1) { if (!g_first) g_first = v; if (g_nall < 512) g_all[g_nall++] = v; ++*found; } }
     else if (rl_m(v, "isKindOfClass:", 1, cls) & 1) {
         UILabel *p = (UILabel *)[RLProxy proxyWithRemote:v]; CGRect fr = p.frame; ++*found;
         if (![p respondsToSelector:@selector(attributedText)]) { rl_log(@"[VIEW] %@ window=%d hidden=%d frame={%.0f,%.0f,%.0f,%.0f} subviews=%lu", rl_string(rl_c("object_getClassName", 1, v)), p.window != nil, (int)p.hidden, fr.origin.x, fr.origin.y, fr.size.width, fr.size.height, (unsigned long)p.subviews.count); }
@@ -739,7 +739,7 @@ static void walk(uint64_t v, uint64_t cls, int depth, int *seen, int *found) {
     rl_release_later(subs);
 }
 void rl_poke_views(const char *cname) { g_poke = 1; rl_dump_views(cname); g_poke = 0; }
-NSArray *rl_find_views(const char *cname) {     // the views of that class in SpringBoard's windows (at most 64), as proxies
+NSArray *rl_find_views(const char *cname) {     // the views of that class in SpringBoard's windows (at most 512), as proxies
     uint64_t cls = rl_class(cname); if (!cls) return @[]; g_first = 0; g_nall = 0; g_quiet = 1; int seen = 0, found = 0; NSMutableArray *out = [NSMutableArray array];
     uint64_t wins = rl_m_retained(rl_class("UIWindow"), "allWindowsIncludingInternalWindows:onlyVisibleWindows:", 2, 1ull, 0ull), n = rl_m(wins, "count", 0);
     for (uint64_t i = 0; i < n; i++) walk(rl_m(wins, "objectAtIndex:", 1, i), cls, 0, &seen, &found);

@@ -16,6 +16,25 @@
 #import "Bridge.h"
 #include <objc/runtime.h>
 extern void app_log(const char *line);
+// A finger drawn over the glass, for tests: the events are made here and sent by SpringBoard. Points are 0...1 of the display.
+#include <dlfcn.h>
+#include <mach/mach_time.h>
+static uint64_t g_panel = 0x8000000817319372ull;        // which touch panel the events claim to come from ("panel <registry number>")
+static void finger(double x, double y, int phase) {        // 0 down, 1 move, 2 up
+    static CFTypeRef (*mk)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, Boolean, Boolean, uint32_t);
+    static CFTypeRef (*mf)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, Boolean, Boolean, uint32_t);
+    static void (*setI)(CFTypeRef, uint32_t, int); static void (*setF)(CFTypeRef, uint32_t, double); static void (*add)(CFTypeRef, CFTypeRef, uint32_t); static CFDataRef (*data)(CFAllocatorRef, CFTypeRef);
+    if (!mk) { void *h = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW); mk = dlsym(h, "IOHIDEventCreateDigitizerEvent"); mf = dlsym(h, "IOHIDEventCreateDigitizerFingerEvent"); setI = dlsym(h, "IOHIDEventSetIntegerValue");
+        setF = dlsym(h, "IOHIDEventSetFloatValue"); add = dlsym(h, "IOHIDEventAppendEvent"); data = dlsym(h, "IOHIDEventCreateData"); }
+    if (!mk || !mf || !setI || !setF || !add || !data) { rl_log(@"[CMD]   no HID functions"); return; }
+    uint64_t t = mach_absolute_time(); BOOL on = phase != 2; uint32_t mask = phase == 1 ? 4 : 3;
+    CFTypeRef hand = mk(NULL, t, 3, 0, 1, phase == 1 ? 4 : 2, 0, x, y, 0, 0, 0, false, on, 0), f = mf(NULL, t, 1, 3, mask, x, y, 0, 0, 0, on, on, 0);
+    setI(hand, 0xB0019, 1); setI(hand, 4, 1); setI(f, 0xB0019, 1); setI(f, 4, 1); setF(f, 0xB0014, 0.04); setF(f, 0xB0015, 0.04); add(hand, f, 0);
+    CFDataRef d = data(NULL, hand); static uint64_t client; if (!client) client = rl_c("IOHIDEventSystemClientCreate", 1, 0ull);
+    uint64_t at; void *m = rl_scratch(CFDataGetLength(d), &at); memcpy(m, CFDataGetBytePtr(d), CFDataGetLength(d)); uint64_t e = rl_c("IOHIDEventCreateWithBytes", 3, 0ull, at, (uint64_t)CFDataGetLength(d));
+    if (!e) rl_log(@"[CMD]   no event in SpringBoard"); else { rl_c("IOHIDEventSetSenderID", 2, e, g_panel); rl_c("IOHIDEventSystemClientDispatchEvent", 2, client, e); rl_c("CFRelease", 1, e); }
+    CFRelease(d); CFRelease(hand); CFRelease(f);
+}
 static NSMutableArray *g_vals;
 static NSString *Docs(void) { return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject; }
 static NSString *short_desc(id o) { NSString *d = o ? [o description] : @"nil"; d = [d stringByReplacingOccurrencesOfString:@"\n" withString:@" "]; return d.length > 300 ? [[d substringToIndex:300] stringByAppendingString:@"..."] : d; }
@@ -24,6 +43,7 @@ static id arg_obj(NSString *t) {
     if ([t isEqualToString:@"nil"]) return nil;
     if ([t hasPrefix:@"$"]) { NSInteger i = [[t substringFromIndex:1] integerValue]; return i < (NSInteger)g_vals.count ? g_vals[i] : nil; }
     if ([t hasPrefix:@"\""]) return [t substringWithRange:NSMakeRange(1, t.length - 2)];
+    if ([t rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"0123456789.-"] invertedSet]].location != NSNotFound && !rl_getClass(t.UTF8String)) return t;       // a word without quotes that is no class: a string, not a number (that ended SpringBoard on 31 Dec 2026)
     if ([t rangeOfString:@"."].location != NSNotFound) return @(t.doubleValue);
     if (t.length && (isdigit([t characterAtIndex:0]) || [t characterAtIndex:0] == '-')) return @(t.longLongValue);
     return (id)rl_getClass(t.UTF8String);
@@ -125,6 +145,12 @@ void rl_cmd_loop(void) {
                     else if ([t[0] isEqualToString:@"views"] && t.count > 1) cmd_views(t[1]);
                     else if ([t[0] isEqualToString:@"scenes"]) cmd_scenes();
                     else if ([t[0] isEqualToString:@"clean"]) { extern NSString *clean_old_models(void); rl_log(@"[CMD]   %@", clean_old_models() ?: @"started"); }
+                    else if ([t[0] isEqualToString:@"swipe"] && t.count > 4) {
+                        double x = t[1].doubleValue, y = t[2].doubleValue, u = t[3].doubleValue, v = t[4].doubleValue; int n = t.count > 5 ? t[5].intValue : 14; finger(x, y, 0);
+                        for (int i = 1; i <= n; i++) { usleep(16000); finger(x + (u - x) * i / n, y + (v - y) * i / n, 1); } finger(u, v, 2); }
+                    else if ([t[0] isEqualToString:@"tap"] && t.count > 2) { finger(t[1].doubleValue, t[2].doubleValue, 0); usleep(70000); finger(t[1].doubleValue, t[2].doubleValue, 2); }
+                    else if ([t[0] isEqualToString:@"panel"] && t.count > 1) g_panel = strtoull(t[1].UTF8String, NULL, 0);
+                    else if ([t[0] isEqualToString:@"wait"] && t.count > 1) usleep((useconds_t)(t[1].doubleValue * 1e6));
                     else if ([t[0] isEqualToString:@"home"]) dispatch_async(dispatch_get_main_queue(), ^{ [UIApplication.sharedApplication performSelector:NSSelectorFromString(@"suspend")]; });       // this app to the background
                     else if ([t[0] isEqualToString:@"hooks"]) rl_log(@"[CMD]   %@", rl_hook_stats());       // calls and time per hook
                     else if ([t[0] isEqualToString:@"x"]) cmd_x(t);
