@@ -70,6 +70,39 @@ static uint64_t find_proc(void) {
 uint64_t fc_proc(void) { return gProc; }
 uint64_t fc_task(void) { return gTask; }
 
+// Any other process: allproc, newest first.
+static uint64_t proc_by_pid(pid_t want) {
+    uint64_t p = 0;
+    if (fc_kread(gLayout.allproc + gInfo.kernelSlide, &p, 8)) return 0;
+    for (int i = 0; i < 4096 && (p = fc_strip(p)) && kptr(p); i++) {
+        uint64_t next = 0; int32_t pid = -1;
+        if (fc_kread(p, &next, 8) || fc_kread(p + gLayout.procPidOffset, &pid, 4)) return 0;
+        if (pid == want) return p;
+        p = next;
+    }
+    return 0;
+}
+
+// The code signing flags of a process live in proc_ro (bsd/sys/proc_ro.h): pr_proc (0), pr_task (8),
+// p_uniqueid (16), p_idversion (24), p_orig_ppid (28), p_orig_ppidversion (32), p_csflags (36).
+// CS_DEBUGGED (0x10000000) marks a process that may run pages whose signature does not check out.
+int fc_cs_debug(pid_t pid) {
+    uint64_t p = proc_by_pid(pid);
+    if (!p) { L(@"[K] csflags: pid %d not in allproc", pid); return -1; }
+    uint64_t ro = 0;
+    if (fc_kread(p + gLayout.procROOffset, &ro, 8)) return -1;
+    ro = fc_strip(ro);
+    uint64_t word = 0;
+    if (fc_kread(ro + 0x20, &word, 8)) return -1;
+    uint32_t old = (uint32_t)(word >> 32), want = old | 0x10000000u;
+    L(@"[K] csflags: pid %d proc 0x%llx ro 0x%llx: 0x%08x", pid, p, ro, old);
+    if (want == old) return 0;
+    int r = fc_kwrite64("csflags", ro + 0x20, (word & 0xffffffffull) | ((uint64_t)want << 32), 0);
+    uint64_t back = 0; fc_kread(ro + 0x20, &back, 8);
+    L(@"[K] csflags: pid %d -> 0x%08x (write %d)", pid, (uint32_t)(back >> 32), r);
+    return r;
+}
+
 // The models of the session leave copies in the ANE service's own storage: they are removed when the session is over (#68).
 extern NSUInteger KRWExtPurgeLoadedModels(void);
 static void purge_models(void) {

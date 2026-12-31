@@ -75,6 +75,7 @@ static int is_arm64e(NSString *file) {      // apps from the App Store are arm64
 
 // ---------------- entering an app ----------------
 static NSString *gCopyFrom, *gCopyTo; static NSArray<NSString *> *gCopyNames;
+static pid_t gPatchPid;
 static void kernel_part(void) {
     // runs with the data volume read-write sandbox extension: put the chosen dylibs in the app's tmp
     if (gCopyTo.length && gCopyNames.count) {
@@ -88,6 +89,7 @@ static void kernel_part(void) {
         }
     }
     int r = gNow->bootstrap(); app_log(r == 2 ? "[APPS] the app's threads are prepared" : "[APPS] the app could not be prepared");
+    if (gPatchPid > 0) { int cr = fc_cs_debug(gPatchPid); app_log([[NSString stringWithFormat:@"[APPS] csflags of pid %d: CS_DEBUGGED -> %d", gPatchPid, cr] UTF8String]); gPatchPid = 0; }
 }
 static NSString *enter(NSString *bundle) {
     if (!g_rl_ready) return T(@"Tap Inject on the Log tab first.");
@@ -110,6 +112,7 @@ static NSString *enter(NSString *bundle) {
     // reading that is a kernel panic (three of them on 31 Dec 2026, in apps that had just been started).
     int pid = pid_of(bundle); if (!pid || (int)rl_c("kill", 2, (uint64_t)pid, (uint64_t)SIGSTOP)) { e->used = 0; e->bundle = nil; return T(@"The app could not be prepared, see the Log tab. Close it, open it again and try once more."); }
     NSArray<NSString *> *dylibs = dylib_selected(bundle);
+    gPatchPid = pid;
     gCopyFrom = dylib_dir(); gCopyTo = [a.container stringByAppendingPathComponent:@"tmp"]; gCopyNames = dylibs;
     usleep(300000); kernel_run(kernel_part);
     gCopyNames = nil;

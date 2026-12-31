@@ -20,3 +20,4 @@ uint64_t fc_task(void);                                         // this process'
 // live = the owner may change the field at once (no read-back check).
 int fc_kwrite64(const char *what, uint64_t address, uint64_t value, int live);
 int kernel_selftest(void);                                      // launch argument "ktest": session, sandbox extensions, timed reads
+int fc_cs_debug(pid_t pid);                                     // CS_DEBUGGED on another process (its proc_ro->p_csflags)
