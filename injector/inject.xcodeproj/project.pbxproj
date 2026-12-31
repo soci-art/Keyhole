@@ -159,7 +159,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 0.0.1;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/inject",
 					"$(SRCROOT)/inject/terminus/krw",
@@ -213,7 +213,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1;
+				MARKETING_VERSION = 0.0.1;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/inject",
 					"$(SRCROOT)/inject/terminus/krw",

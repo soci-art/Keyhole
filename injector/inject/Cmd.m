@@ -150,6 +150,11 @@ void rl_cmd_loop(void) {
                         for (int i = 1; i <= n; i++) { usleep(16000); finger(x + (u - x) * i / n, y + (v - y) * i / n, 1); } finger(u, v, 2); }
                     else if ([t[0] isEqualToString:@"tap"] && t.count > 2) { finger(t[1].doubleValue, t[2].doubleValue, 0); usleep(70000); finger(t[1].doubleValue, t[2].doubleValue, 2); }
                     else if ([t[0] isEqualToString:@"panel"] && t.count > 1) g_panel = strtoull(t[1].UTF8String, NULL, 0);
+                    else if ([t[0] isEqualToString:@"promise"] && t.count > 1) {       // copies an image that is only handed over after so many seconds
+                        double sec = t[1].doubleValue; dispatch_async(dispatch_get_main_queue(), ^{
+                            NSItemProvider *p = [NSItemProvider new]; [p registerDataRepresentationForTypeIdentifier:@"public.png" visibility:NSItemProviderRepresentationVisibilityAll loadHandler:^NSProgress *(void (^done)(NSData *, NSError *)) {
+                                rl_log(@"[CMD]   the image is asked for"); dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sec * NSEC_PER_SEC)), dispatch_get_global_queue(0, 0), ^{ rl_log(@"[CMD]   the image is handed over"); done([[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(200, 200)] PNGDataWithActions:^(UIGraphicsImageRendererContext *c) { [UIColor.systemPinkColor setFill]; [c fillRect:CGRectMake(0, 0, 200, 200)]; }], nil); }); return nil; }];
+                            UIPasteboard.generalPasteboard.itemProviders = @[p]; }); }
                     else if ([t[0] isEqualToString:@"wait"] && t.count > 1) usleep((useconds_t)(t[1].doubleValue * 1e6));
                     else if ([t[0] isEqualToString:@"home"]) dispatch_async(dispatch_get_main_queue(), ^{ [UIApplication.sharedApplication performSelector:NSSelectorFromString(@"suspend")]; });       // this app to the background
                     else if ([t[0] isEqualToString:@"hooks"]) rl_log(@"[CMD]   %@", rl_hook_stats());       // calls and time per hook
