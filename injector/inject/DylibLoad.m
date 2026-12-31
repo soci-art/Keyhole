@@ -8,7 +8,15 @@
 #include <sys/mman.h>
 #include <ptrauth.h>
 #include <sys/stat.h>
+#include <mach/mach.h>
+#include <mach/vm_map.h>
+#include <mach/vm_region.h>
 #import "Bridge.h"
+
+#ifndef MAP_JIT
+#define MAP_JIT 0x800
+#endif
+extern int csops(pid_t pid, unsigned int ops, void *addr, size_t size);
 
 // 0 = loaded; otherwise `err` says why.
 int rl_load_dylib(const char *path, char *err, size_t errlen) {
@@ -49,21 +57,64 @@ int rl_probe_dylib(const char *path, char *out, size_t outlen) {
     return r;
 }
 
+// What the region around p really is: the crash report showed "rw-/rwx" - mmap(PROT_EXEC) succeeds but X is
+// not kept. Read-only question about our own task, nothing is written.
+static void rl_log_region(const char *what, void *p) {
+    vm_address_t a = (vm_address_t)p; vm_size_t sz = 0; vm_region_basic_info_data_64_t bi;
+    mach_msg_type_number_t cnt = VM_REGION_BASIC_INFO_COUNT_64; mach_port_t obj = 0;
+    kern_return_t k = vm_region_64(mach_task_self(), &a, &sz, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&bi, &cnt, &obj);
+    if (k == KERN_SUCCESS) rl_log(@"[APPS] exec test: %s region 0x%llx+0x%llx protection %x max %x", what,
+                                  (unsigned long long)a, (unsigned long long)sz, (unsigned)bi.protection, (unsigned)bi.max_protection);
+    else rl_log(@"[APPS] exec test: %s region query failed (%d)", what, (int)k);
+}
+
+// The code-signing state of this process: flags and the two entitlements that would allow executable pages.
+static void rl_log_cs(void) {
+    uint32_t fl = 0; int r = csops(getpid(), 0, &fl, sizeof fl);
+    rl_log(@"[APPS] exec test: csops status = %d, csflags 0x%x", r, fl);
+    static char b[0x8000]; memset(b, 0, sizeof b);
+    errno = 0; r = csops(getpid(), 7, b, sizeof b - 1);        // 7: CS_OPS_ENTITLEMENTS_BLOB
+    if (r) { rl_log(@"[APPS] exec test: entitlements blob csops = %d errno %d (%s)", r, errno, strerror(errno)); return; }
+    rl_log(@"[APPS] exec test: entitlements: dynamic-codesigning %s, get-task-allow %s", strstr(b, "dynamic-codesigning") ? "yes" : "no",
+           strstr(b, "get-task-allow") ? "yes" : "no");
+}
+
 // Can the target run code we bring? A 0x4000-byte RWX page, two instructions (mov w0, #42 ; ret),
 // called and freed. This is the first step of a loader of our own (C).
 int rl_exec_test(char *out, size_t outlen) {
+    const uint32_t code[] = { 0x52800540u, 0xd65f03c0u };      // mov w0, #42 ; ret
+    rl_log_cs();
+    void *jwp = dlsym(RTLD_DEFAULT, "pthread_jit_write_protect_np");
+    rl_log(@"[APPS] exec test: pthread_jit_write_protect_np %s", jwp ? "present" : "absent");
     void *p = mmap(NULL, 0x4000, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (p == MAP_FAILED) { snprintf(out, outlen, "mmap failed errno %d (%s)", errno, strerror(errno)); return -1; }
-    const uint32_t code[] = { 0x52800540u, 0xd65f03c0u };      // mov w0, #42 ; ret
     rl_log(@"[APPS] exec test: rwx page at %p", p);
+    rl_log_region("rwx", p);
     memcpy(p, code, sizeof code);
     __builtin___clear_cache((char *)p, (char *)p + sizeof code);
+    // MAP_JIT: the kernel's JIT path (developer mode is on). Writes go through the thread's JIT window.
+    errno = 0; void *j = mmap(NULL, 0x4000, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_JIT, -1, 0);
+    int je = errno;
+    rl_log(@"[APPS] exec test: map_jit page = %p (errno %d %s)", j, j == MAP_FAILED ? je : 0, j == MAP_FAILED ? strerror(je) : "ok");
+    int jr = -1;
+    if (j != MAP_FAILED) {
+        rl_log_region("map_jit", j);
+        if (jwp) ((void (*)(int))jwp)(0);
+        memcpy(j, code, sizeof code);
+        __builtin___clear_cache((char *)j, (char *)j + sizeof code);
+        if (jwp) ((void (*)(int))jwp)(1);
+        int (*jf)(void) = ptrauth_sign_unauthenticated((void *)j, ptrauth_key_function_pointer, 0);
+        rl_log(@"[APPS] exec test: signed jit fn %p, calling", (void *)jf);
+        jr = jf();
+        rl_log(@"[APPS] exec test: map_jit returned %d (want 42)", jr);
+        munmap(j, 0x4000);
+    }
     // arm64e: a function pointer is signed; sign the page address the way C does for code pointers
     int (*fn)(void) = ptrauth_sign_unauthenticated((void *)p, ptrauth_key_function_pointer, 0);
     rl_log(@"[APPS] exec test: signed fn %p, calling", (void *)fn);
     int r = fn();
     rl_log(@"[APPS] exec test: returned %d", r);
     munmap(p, 0x4000);
-    snprintf(out, outlen, "rwx code returned %d (want 42)", r);
-    return r;
+    snprintf(out, outlen, "rwx code returned %d (want 42); map_jit %d", jr == 42 ? 42 : r, jr);
+    return jr == 42 ? 42 : r;
 }
