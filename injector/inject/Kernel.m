@@ -85,16 +85,9 @@ static void purge_models(void) {
 static void amfi_apply(void) {
     uint64_t v = krw_amfi_vnode_check_signature();
     if (!v) { L(@"[K] amfi mpo_vnode_check_signature: not found in the kernelcache"); return; }
-    uint64_t live = v + gInfo.kernelSlide, hdr = 0;
-    if (fc_kread(live, &hdr, 8)) { L(@"[K] amfi mpo_vnode_check_signature: cannot read 0x%llx", live); return; }
-    uint32_t w0 = (uint32_t)hdr, w1 = (uint32_t)(hdr >> 32);
-    if (w0 != 0xd503245fu || (w1 != 0xd503237fu && w1 != 0xdac1a7feu)) {
-        L(@"[K] amfi mpo_vnode_check_signature at 0x%llx: unexpected prologue %08x %08x, not patched", live, w0, w1); return;
-    }
-    uint64_t at = live + 8, val = 0xd65f0fff52800000ull;   // mov w0, #0 ; retab
-    int e = fc_kwrite64("amfi vnode_check_signature", at, val, 0);
-    uint64_t chk = 0; fc_kread(at, &chk, 8);
-    L(@"[K] amfi mpo_vnode_check_signature at 0x%llx: %s (now %016llx)", live, e ? "write failed" : "returning 0 from now on", chk);
+    // Kernel text is read-only in the page table: a store there faults (write permission, level 3) and panics on
+    // both carriers (the socket memcpy as the ANE driver). The store stays off until the page-table entry is flipped.
+    L(@"[K] amfi mpo_vnode_check_signature at 0x%llx: not patched (kernel text is read-only)", v + gInfo.kernelSlide);
 }
 
 int kernel_run(void (*hook)(void)) {
@@ -116,9 +109,6 @@ int kernel_run(void (*hook)(void)) {
     task = [app beginBackgroundTaskWithName:@"kernel session" expirationHandler:^{ app_log("[K] background time is over while the kernel session is open"); [app endBackgroundTask:task]; task = UIBackgroundTaskInvalid; }];
     // The plan that worked on this device before is kept (see gKRWExtGenericS9).
     NSUserDefaults *ud = NSUserDefaults.standardUserDefaults; gKRWExtGenericS9 = [ud boolForKey:@"krw.genericS9"];
-    // The socket carrier writes through a kernel memcpy (sbappend), which faults on read-only kernel text - the
-    // AMFI hook patch would panic. Stay on the ANE carrier: its writes are done by the device.
-    krw_set_ane_carrier_only(1);
     int s = krw_init(logger);
     if (s != KRWStatusOK && !gKRWExtGenericS9 && [krw_last_error() containsString:@"did not reach the pinned post-store failure: loaded=1"]) {
         L(@"[K] the native zero model loaded completely on this device (%@): trying the generic models", krw_last_error());
