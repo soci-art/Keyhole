@@ -655,7 +655,6 @@ static void keep_from_being_ended(int pid) {
 }
 int rl_keepalive(void) {
     @autoreleasepool {
-        keep_from_being_ended(getpid());
         int pid = getpid();
         if (rl_class("RBSAssertion") && rl_class("RBSDomainAttribute")) {
             for (NSArray *dn in @[ @[@"com.apple.common", @"FinishTaskUninterruptable"], @[@"com.apple.underlying", @"DefaultUnderlyingAppAssertion"] ]) {
