@@ -2,3 +2,4 @@ build/
 *.xcframework
 .DS_Store
 dist/
+analysis/
