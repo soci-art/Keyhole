@@ -38,6 +38,17 @@ static engine gE[] = { E(1), E(2), E(3) };
 // outside the shared scratch file.
 extern Pump g_pumpA; extern uint64_t g_inj_sbpid;
 extern int csops(pid_t pid, unsigned int ops, void *addr, size_t size);
+static int sb_errno(void) {         // the errno of a call inside SpringBoard: __error() is its thread-local pointer
+    uint64_t errfn = pump_fn("__error"), memcpyfn = pump_fn("memcpy");
+    if (!errfn || !memcpyfn) return -1;
+    uint64_t ep = pump_call(&g_pumpA, errfn, 0);
+    if (!ep) return -1;
+    uint64_t t = 0; char *own = pump_scratch(&g_pumpA, 8, &t);
+    if (!own) return -1;
+    memset(own, 0, 8);
+    if ((uint64_t)pump_call(&g_pumpA, memcpyfn, 3, t, ep, 4ull) != t) return -1;
+    return *(int *)own;
+}
 static void sb_entitlements(void) {
     const size_t N = 0x8000; uint64_t t = 0;
     char *own = pump_scratch(&g_pumpA, N, &t);
@@ -46,14 +57,19 @@ static void sb_entitlements(void) {
     if (!fn) { rl_log(@"[APPS] SpringBoard entitlements: csops is not exported"); return; }
     memset(own, 0, N); int r0 = (int)pump_call(&g_pumpA, fn, 4, g_inj_sbpid, 0ull, t, 4ull);
     uint32_t fl = *(uint32_t *)own;
-    memset(own, 0, N); int r = (int)pump_call(&g_pumpA, fn, 4, g_inj_sbpid, 7ull, t, (uint64_t)(N - 1));
-    if (r) { rl_log(@"[APPS] SpringBoard entitlements: csops status %d flags 0x%x; blob returned %d", r0, fl, r); return; }
-    NSString *blob = [[NSString alloc] initWithBytes:own length:strnlen(own, 1200) encoding:NSUTF8StringEncoding];
-    rl_log(@"[APPS] sb: entitlements blob (first 1200 chars): %@", blob ?: @"(not utf8)");
     static const char *keys[] = { "can-load-trust-cache", "can-execute-cdhash", "can-check-trust-cache",
                                   "dynamic-codesigning", "get-task-allow", "oop-jit", "platform-application", "task_for_pid" };
     NSMutableString *s = [NSMutableString stringWithFormat:@"csops status %d flags 0x%x;", r0, fl];
-    for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) [s appendFormat:@" %s=%s", keys[i], strstr(own, keys[i]) ? "yes" : "no"];
+    static const unsigned ops[2] = { 7, 11 };   // 7: XML entitlements blob; 11: DER entitlements blob
+    for (int k = 0; k < 2; k++) {
+        memset(own, 0, N);
+        int r = (int)pump_call(&g_pumpA, fn, 4, g_inj_sbpid, (uint64_t)ops[k], t, (uint64_t)(N - 1));
+        if (r) { [s appendFormat:@" blob(%u) failed, errno %d;", ops[k], sb_errno()]; continue; }
+        NSString *blob = [[NSString alloc] initWithBytes:own length:strnlen(own, 1200) encoding:NSUTF8StringEncoding];
+        rl_log(@"[APPS] sb: entitlements blob(%u) (first 1200 chars): %@", ops[k], blob ?: @"(not utf8)");
+        [s appendFormat:@" blob(%u) ok;", ops[k]];
+        for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) [s appendFormat:@" %s=%s", keys[i], strstr(own, keys[i]) ? "yes" : "no"];
+    }
     rl_log(@"[APPS] SpringBoard entitlements: %@", s);
 }
 enum { NE = sizeof gE / sizeof *gE };
